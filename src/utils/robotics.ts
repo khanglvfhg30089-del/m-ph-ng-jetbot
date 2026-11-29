@@ -3,10 +3,67 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import type { WeatherType } from '../types/jetbot';
+import type { SimulationMapId, SimulationMapInfo, WeatherType } from '../types/jetbot';
 
-export const ARENA_HALF_SIZE = 60.0; // 120m x 120m expanded proving ground
-export const ARENA_SAFE_BOUND = 58.6;
+export const ARENA_HALF_SIZE = 100.0; // 200m x 200m expanded proving ground
+export const ARENA_SAFE_BOUND = 98.2;
+
+export const SIMULATION_MAPS: SimulationMapInfo[] = [
+  {
+    id: 'original',
+    shortName: 'Map Gốc',
+    nameVi: 'Map Gốc — Đô Thị & Đua CMU 200m',
+    tag: 'SA HÌNH 5D',
+    subtitle: 'Đại lộ 200m, Trạm Sạc EV, Cảng Cần Cẩu AGV, Đường Đua & Mê Cung SLAM',
+    gravityLabel: '1.00 G',
+    accentColor: '#10b981',
+  },
+  {
+    id: 'moon',
+    shortName: '1. Mặt Trăng',
+    nameVi: 'Map 1 — Căn Cứ Mặt Trăng',
+    tag: 'LUNAR 0.16G',
+    subtitle: 'Bề mặt hố thiên thạch, trọng lực thấp 0.16G, trạm Apollo & bầu trời sao',
+    gravityLabel: '0.16 G',
+    accentColor: '#94a3b8',
+  },
+  {
+    id: 'ocean',
+    shortName: '2. Đáy Biển',
+    nameVi: 'Map 2 — Vực Thẳm Đáy Biển',
+    tag: 'ABYSSAL 40M',
+    subtitle: 'San hô phát quang, tảo biển, bọt khí, tàu ngầm & dòng nước áp suất cao',
+    gravityLabel: 'Áp suất 40m',
+    accentColor: '#06b6d4',
+  },
+  {
+    id: 'meadow',
+    shortName: '3. Thảo Nguyên',
+    nameVi: 'Map 3 — Thảo Nguyên Xanh',
+    tag: 'MEADOW 5D',
+    subtitle: 'Đồng cỏ xanh mướt, đồi thoai thoải, cối xay gió, hoa dại & bầu trời nắng',
+    gravityLabel: '1.00 G',
+    accentColor: '#84cc16',
+  },
+  {
+    id: 'racetrack',
+    shortName: '4. Đường Đua',
+    nameVi: 'Map 4 — Trường Đua Grand Prix 5D',
+    tag: 'GRAND PRIX 5D',
+    subtitle: 'Đường đua F1 nhựa đường bám cao, gờ kerb đỏ-trắng, cổng LED, khán đài & xe đua AI 4D',
+    gravityLabel: '1.00 G',
+    accentColor: '#f43f5e',
+  },
+  {
+    id: 'christmas_forest',
+    shortName: '5. Giáng Sinh',
+    nameVi: 'Map 5 — Rừng Thông Giáng Sinh 5D',
+    tag: 'WINTER 5D',
+    subtitle: 'Rừng thông tuyết phủ, cabin gỗ ấm áp, tuần lộc Santa 4D & hiệu ứng tuyết rơi 5D',
+    gravityLabel: '1.00 G',
+    accentColor: '#ef4444',
+  },
+];
 
 export interface ElevationRampSpec {
   id: string;
@@ -50,74 +107,643 @@ export const ELEVATION_RAMPS: ElevationRampSpec[] = [
     peakHeight: 0.38,
     axis: 'z',
   },
+  {
+    id: 'south_bridge',
+    label: 'Cầu Vượt Đại Lộ Nam 200m (South Avenue Overpass)',
+    centerX: 0,
+    centerZ: 62.0,
+    halfWidth: 3.0,
+    halfLength: 6.5,
+    peakHeight: 0.56,
+    axis: 'z',
+  },
+  {
+    id: 'east_boulevard_ramp',
+    label: 'Cầu Dốc Đại Lộ Đông 200m (East Boulevard Ramp)',
+    centerX: 62.0,
+    centerZ: 0,
+    halfWidth: 6.5,
+    halfLength: 3.0,
+    peakHeight: 0.48,
+    axis: 'x',
+  },
 ];
 
+export interface MoonCraterSpec {
+  x: number;
+  z: number;
+  r: number;
+}
+
+export const MOON_CRATER_SPOTS: MoonCraterSpec[] = [
+  { x: 24, z: 24, r: 4.5 },
+  { x: -25, z: -24, r: 5.2 },
+  { x: -42, z: -8, r: 3.8 },
+  { x: 44, z: 12, r: 4.0 },
+  { x: -12, z: -42, r: 4.4 },
+  { x: 14, z: 42, r: 3.6 },
+  { x: 74, z: 54, r: 6.2 },
+  { x: -74, z: 16, r: 5.8 },
+  { x: 12, z: -76, r: 6.0 },
+  { x: -22, z: 76, r: 5.4 },
+];
+
+export const ORIGINAL_OFFROAD_ZONE = {
+  minX: 13.5,
+  maxX: 28.5,
+  minZ: 13.5,
+  maxZ: 27.5,
+} as const;
+
+export const MEADOW_BRIDGE_SPEC = {
+  centerX: 0,
+  centerZ: 52,
+  halfWidth: 3.2,
+  halfLength: 8.2,
+  peakHeight: 0.64,
+} as const;
+
+export interface TerrainSurfaceSample {
+  y: number;
+  onRampId: string | null;
+  surfaceType: string;
+  terrainLabelVi: string;
+  localGripFactor: number;
+  localSpeedFactor: number;
+  localRoughness: number;
+}
+
+export interface TerrainElevationResult extends TerrainSurfaceSample {
+  pitchRad: number;
+  rollRad: number;
+}
+
+function smoothstep01(edge0: number, edge1: number, x: number): number {
+  const t = Math.max(0, Math.min(1, (x - edge0) / Math.max(1e-5, edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
+function distToEllipseNorm(x: number, z: number, cx: number, cz: number, rx: number, rz: number): number {
+  return Math.hypot((x - cx) / rx, (z - cz) / rz);
+}
+
+function sampleRawTerrainAndSurface(x: number, z: number, mapId: SimulationMapId): TerrainSurfaceSample {
+  if (mapId === 'original') {
+    let y = 0;
+    let onRampId: string | null = null;
+    let surfaceType = 'urban_asphalt';
+    let terrainLabelVi = 'Mặt Đường Nhựa Đô Thị';
+    let localGripFactor = 1.0;
+    let localSpeedFactor = 1.0;
+    let localRoughness = 0.0028;
+
+    // 1. 3D Calibration Ramps & Overpasses
+    for (const r of ELEVATION_RAMPS) {
+      const dx = x - r.centerX;
+      const dz = z - r.centerZ;
+      if (Math.abs(dx) <= r.halfWidth && Math.abs(dz) <= r.halfLength) {
+        const along = r.axis === 'z' ? dz : dx;
+        const halfSpan = r.axis === 'z' ? r.halfLength : r.halfWidth;
+        const t = along / halfSpan;
+        const phase = (t + 1) * Math.PI * 0.5;
+        const h = Math.sin(phase);
+        const val = r.peakHeight * h * h;
+        if (val > y) {
+          y = val;
+          onRampId = r.id;
+          surfaceType = 'ramp_deck';
+          terrainLabelVi = 'Cầu Dốc Thử Nghiệm 3D';
+          localGripFactor = 0.97;
+          localRoughness = 0.0024;
+        }
+      }
+    }
+
+    // 2. Urban Boulevard Speed Bumps (South & East test strips)
+    const onSouthBumps = Math.abs(x) <= 3.6 && z >= 35.5 && z <= 46.5;
+    const onEastBumps = Math.abs(z) <= 3.6 && x >= 35.5 && x <= 46.5;
+    if (!onRampId && (onSouthBumps || onEastBumps)) {
+      const coord = onSouthBumps ? z : x;
+      let bumpH = 0;
+      for (const center of [38.0, 41.0, 44.0]) {
+        const d = Math.abs(coord - center);
+        if (d < 0.72) {
+          const h = Math.cos((d / 0.72) * (Math.PI * 0.5));
+          bumpH = Math.max(bumpH, 0.14 * h * h);
+        }
+      }
+      if (bumpH > y) y = bumpH;
+      onRampId = onSouthBumps ? 'south_speed_bumps' : 'east_speed_bumps';
+      surfaceType = 'speed_bumps';
+      terrainLabelVi = 'Gờ Giảm Tốc Đô Thị';
+      localGripFactor = 0.92;
+      localSpeedFactor = 0.94;
+      localRoughness = 0.0095;
+    }
+
+    // 3. Gravel & Cobble Off-Road Suspension Test Pad (SE inner quadrant)
+    if (
+      !onRampId &&
+      x >= ORIGINAL_OFFROAD_ZONE.minX &&
+      x <= ORIGINAL_OFFROAD_ZONE.maxX &&
+      z >= ORIGINAL_OFFROAD_ZONE.minZ &&
+      z <= ORIGINAL_OFFROAD_ZONE.maxZ
+    ) {
+      const featherX = Math.min(
+        smoothstep01(ORIGINAL_OFFROAD_ZONE.minX, ORIGINAL_OFFROAD_ZONE.minX + 1.4, x),
+        smoothstep01(ORIGINAL_OFFROAD_ZONE.maxX, ORIGINAL_OFFROAD_ZONE.maxX - 1.4, x)
+      );
+      const featherZ = Math.min(
+        smoothstep01(ORIGINAL_OFFROAD_ZONE.minZ, ORIGINAL_OFFROAD_ZONE.minZ + 1.4, z),
+        smoothstep01(ORIGINAL_OFFROAD_ZONE.maxZ, ORIGINAL_OFFROAD_ZONE.maxZ - 1.4, z)
+      );
+      const mask = featherX * featherZ;
+      const mogul = 0.5 + 0.5 * Math.sin(x * 1.45) * Math.cos(z * 1.35);
+      y = Math.max(y, mask * (0.04 + 0.13 * mogul));
+      onRampId = 'offroad_gravel_pad';
+      surfaceType = 'gravel_offroad';
+      terrainLabelVi = 'Đường Sỏi Off-Road';
+      localGripFactor = 0.79;
+      localSpeedFactor = 0.87;
+      localRoughness = 0.0135;
+    } else if (!onRampId) {
+      // 4. High-Grip Racing Oval vs Cobblestone Plaza
+      const trackEllipse = distToEllipseNorm(x, z, 30, -30, 18, 13);
+      const centerR = Math.hypot(x, z);
+      if (Math.abs(trackEllipse - 1.0) <= 0.18) {
+        surfaceType = 'race_asphalt';
+        terrainLabelVi = 'Nhựa Đua Bám Cao CMU';
+        localGripFactor = 1.05;
+        localSpeedFactor = 1.04;
+        localRoughness = 0.0018;
+      } else if (centerR >= 9.2 && centerR <= 16.5) {
+        surfaceType = 'cobblestone_plaza';
+        terrainLabelVi = 'Quảng Trường Đá Cuội';
+        localGripFactor = 0.94;
+        localRoughness = 0.0052;
+      }
+    }
+
+    return {
+      y,
+      onRampId,
+      surfaceType,
+      terrainLabelVi,
+      localGripFactor,
+      localSpeedFactor,
+      localRoughness,
+    };
+  }
+
+  const dist = Math.hypot(x, z);
+  const spawnBlend = smoothstep01(8.2, 16.5, dist);
+
+  // MAP 1: MOON (Crater rims + recessed bowls + lunar basalt ridges + Apollo pad)
+  if (mapId === 'moon') {
+    if (dist <= 8.2) {
+      return {
+        y: 0,
+        onRampId: null,
+        surfaceType: 'lunar_pad',
+        terrainLabelVi: 'Bãi Đáp Titan Apollo',
+        localGripFactor: 1.05,
+        localSpeedFactor: 1.02,
+        localRoughness: 0.002,
+      };
+    }
+
+    const baseRegolith =
+      spawnBlend * (0.28 * (1 + Math.sin(x * 0.075) * Math.cos(z * 0.075)) * 0.5);
+    const ridgeWave = Math.max(0, 1 - Math.abs(Math.sin(x * 0.055 + z * 0.042)));
+    const basaltRidge = smoothstep01(28, 52, dist) * 0.44 * ridgeWave * ridgeWave;
+
+    let craterDelta = 0;
+    let inCrater = false;
+    for (const c of MOON_CRATER_SPOTS) {
+      const d = Math.hypot(x - c.x, z - c.z);
+      if (d < c.r * 1.65) {
+        const normD = d / c.r;
+        const rimBump = 0.42 * Math.exp(-Math.pow((normD - 1.02) / 0.24, 2));
+        const bowlDip = -0.22 * Math.exp(-Math.pow(normD / 0.62, 2));
+        craterDelta += rimBump + bowlDip;
+        if (normD < 1.28) inCrater = true;
+      }
+    }
+
+    const y = Math.max(0.02, baseRegolith + basaltRidge + spawnBlend * craterDelta);
+    if (inCrater) {
+      return {
+        y,
+        onRampId: 'moon_crater',
+        surfaceType: 'lunar_crater',
+        terrainLabelVi: 'Hố Thiên Thạch Mịn',
+        localGripFactor: 0.69,
+        localSpeedFactor: 0.86,
+        localRoughness: 0.0115,
+      };
+    }
+    if (basaltRidge > 0.24) {
+      return {
+        y,
+        onRampId: 'moon_basalt_ridge',
+        surfaceType: 'basalt_ridge',
+        terrainLabelVi: 'Sống Núi Đá Bazan',
+        localGripFactor: 0.88,
+        localSpeedFactor: 0.94,
+        localRoughness: 0.009,
+      };
+    }
+    return {
+      y,
+      onRampId: y > 0.16 ? 'moon_relief' : null,
+      surfaceType: 'lunar_regolith',
+      terrainLabelVi: 'Đất Bụi Mặt Trăng',
+      localGripFactor: 0.78,
+      localSpeedFactor: 0.92,
+      localRoughness: 0.0065,
+    };
+  }
+
+  // MAP 2: OCEAN (Abyssal deep trench + Coral reef plateaus + Submarine sand dunes)
+  if (mapId === 'ocean') {
+    if (dist <= 8.2) {
+      return {
+        y: 0,
+        onRampId: null,
+        surfaceType: 'aqua_pad',
+        terrainLabelVi: 'Sàn Thép Trạm Aqua-40m',
+        localGripFactor: 1.0,
+        localSpeedFactor: 1.0,
+        localRoughness: 0.0022,
+      };
+    }
+
+    // Directional sandbar ripples
+    const dunePhase = x * 0.11 + z * 0.055 + Math.sin(z * 0.04) * 1.4;
+    const sandDune = spawnBlend * 0.28 * (0.55 + 0.45 * Math.sin(dunePhase));
+
+    // Elevated Coral Reef Plateaus (East-South & West-North)
+    const eastReefMask = 1 - smoothstep01(10.5, 17.5, Math.hypot(x - 42, z - 20));
+    const westReefMask = 1 - smoothstep01(10.0, 16.5, Math.hypot(x + 44, z + 22));
+    const reefPlateau = Math.max(eastReefMask, westReefMask) * 0.56;
+
+    // Deep winding Abyssal Ocean Trench across Z ~ 38
+    const trenchZ = 38 + Math.sin(x * 0.045) * 9.0;
+    const distToTrench = Math.abs(z - trenchZ);
+    const trenchDepth = -0.72 * Math.exp(-Math.pow(distToTrench / 5.2, 2)) * smoothstep01(12, 22, dist);
+
+    const y = sandDune + reefPlateau + trenchDepth;
+    if (trenchDepth < -0.22) {
+      return {
+        y,
+        onRampId: 'ocean_abyssal_trench',
+        surfaceType: 'abyssal_trench',
+        terrainLabelVi: 'Rãnh Vực Thẳm Sâu',
+        localGripFactor: 0.73,
+        localSpeedFactor: 0.82,
+        localRoughness: 0.006,
+      };
+    }
+    if (reefPlateau > 0.22) {
+      return {
+        y,
+        onRampId: 'ocean_coral_plateau',
+        surfaceType: 'coral_plateau',
+        terrainLabelVi: 'Thềm Đá Rạn San Hô',
+        localGripFactor: 0.89,
+        localSpeedFactor: 0.92,
+        localRoughness: 0.0058,
+      };
+    }
+    return {
+      y,
+      onRampId: y > 0.16 ? 'ocean_sand_dunes' : null,
+      surfaceType: 'seabed_sand',
+      terrainLabelVi: 'Cồn Cát Đáy Biển',
+      localGripFactor: 0.81,
+      localSpeedFactor: 0.9,
+      localRoughness: 0.0036,
+    };
+  }
+
+  // MAP 3: MEADOW (Rolling hills + recessed crystal creek ford + arched wooden bridge + cobblestone courtyard)
+  if (mapId === 'meadow') {
+    if (dist <= 7.8) {
+      return {
+        y: 0,
+        onRampId: null,
+        surfaceType: 'meadow_courtyard',
+        terrainLabelVi: 'Sân Đá Thảo Nguyên',
+        localGripFactor: 1.0,
+        localSpeedFactor: 1.0,
+        localRoughness: 0.0028,
+      };
+    }
+
+    // Arched Wooden Bridge spanning the Creek at (0, 52)
+    const bdx = Math.abs(x - MEADOW_BRIDGE_SPEC.centerX);
+    const bdz = z - MEADOW_BRIDGE_SPEC.centerZ;
+    if (bdx <= MEADOW_BRIDGE_SPEC.halfWidth && Math.abs(bdz) <= MEADOW_BRIDGE_SPEC.halfLength) {
+      const t = bdz / MEADOW_BRIDGE_SPEC.halfLength;
+      const phase = (t + 1) * Math.PI * 0.5;
+      const h = Math.sin(phase);
+      return {
+        y: MEADOW_BRIDGE_SPEC.peakHeight * h * h,
+        onRampId: 'meadow_timber_bridge',
+        surfaceType: 'timber_bridge',
+        terrainLabelVi: 'Cầu Gỗ Bắc Qua Suối',
+        localGripFactor: 0.95,
+        localSpeedFactor: 1.0,
+        localRoughness: 0.0034,
+      };
+    }
+
+    // Rolling pastoral hills
+    const hills =
+      spawnBlend *
+      (0.46 * (0.5 + 0.5 * Math.sin(x * 0.064) * Math.cos(z * 0.064)) +
+        smoothstep01(24, 58, dist) * 0.42 * (0.5 + 0.5 * Math.sin(x * 0.038 - z * 0.042)));
+
+    // Crystal Creek channel matching ThemedMapBuilders creek curve (z = 52 + sin(x * 0.05) * 10)
+    const creekZ = 52 + Math.sin(x * 0.05) * 10;
+    const distCreek = Math.abs(z - creekZ);
+    const creekDip = -0.58 * Math.exp(-Math.pow(distCreek / 2.8, 2));
+    const y = hills + creekDip;
+
+    if (distCreek <= 3.1) {
+      return {
+        y,
+        onRampId: 'meadow_creek_ford',
+        surfaceType: 'creek_ford',
+        terrainLabelVi: 'Lòng Suối Đá Cuội',
+        localGripFactor: 0.67,
+        localSpeedFactor: 0.76,
+        localRoughness: 0.0078,
+      };
+    }
+    if (hills > 0.42) {
+      return {
+        y,
+        onRampId: 'meadow_grass_hills',
+        surfaceType: 'grass_hills',
+        terrainLabelVi: 'Đồi Cỏ Thảo Nguyên',
+        localGripFactor: 0.89,
+        localSpeedFactor: 0.95,
+        localRoughness: 0.0056,
+      };
+    }
+    return {
+      y,
+      onRampId: y > 0.18 ? 'meadow_relief' : null,
+      surfaceType: 'wildflower_meadow',
+      terrainLabelVi: 'Đồng Cỏ Hoa Dại',
+      localGripFactor: 0.92,
+      localSpeedFactor: 0.97,
+      localRoughness: 0.0048,
+    };
+  }
+
+  // MAP 4: RACETRACK (Superelevated banked F1 oval corners + speed crest + gravel runoff trap + F1 paddock)
+  if (mapId === 'racetrack') {
+    if (Math.abs(x) <= 13.5 && Math.abs(z) <= 13.5) {
+      return {
+        y: 0,
+        onRampId: null,
+        surfaceType: 'f1_paddock',
+        terrainLabelVi: 'Bãi Xuất Phát F1 Paddock',
+        localGripFactor: 1.06,
+        localSpeedFactor: 1.04,
+        localRoughness: 0.0014,
+      };
+    }
+
+    // Outer 200m Grand Prix oval (rx = 74, rz = 62) with authentic banked outer rim!
+    const uOuter = distToEllipseNorm(x, z, 0, 0, 74, 62);
+    const bankRise = smoothstep01(0.90, 1.07, uOuter);
+    const bankOuterFall = 1 - smoothstep01(1.08, 1.15, uOuter);
+    // Bank highest in turns (when |x| is large along hairpins, moderate on straights)
+    const turnIntensity = 0.45 + 0.55 * Math.pow(Math.abs(x) / Math.max(1, Math.hypot(x, z)), 1.4);
+    const bankedOvalHeight = bankRise * bankOuterFall * 0.78 * turnIntensity;
+
+    // Speed crest on Northeast technical oval straight (30, -30)
+    const crestDist = Math.hypot(x - 48, z + 30);
+    const techCrest = crestDist < 7.5 ? 0.34 * Math.exp(-Math.pow(crestDist / 3.8, 2)) : 0;
+
+    // Gentle infield undulations
+    const infieldWave =
+      uOuter < 0.85
+        ? spawnBlend * 0.2 * (0.5 + 0.5 * Math.sin(x * 0.065) * Math.cos(z * 0.065))
+        : 0;
+
+    const y = bankedOvalHeight + techCrest + infieldWave;
+    if (Math.abs(uOuter - 1.0) <= 0.11) {
+      return {
+        y,
+        onRampId: bankedOvalHeight > 0.18 ? 'racetrack_banked_corner' : null,
+        surfaceType: 'banked_asphalt',
+        terrainLabelVi: bankedOvalHeight > 0.22 ? 'Cua Nghiêng Grand Prix' : 'Đường Đua Nhựa GP',
+        localGripFactor: 1.12,
+        localSpeedFactor: 1.08,
+        localRoughness: 0.0014,
+      };
+    }
+    if (uOuter > 1.12 && uOuter < 1.32) {
+      return {
+        y,
+        onRampId: 'racetrack_gravel_trap',
+        surfaceType: 'gravel_trap',
+        terrainLabelVi: 'Bẫy Sỏi Giảm Tốc F1',
+        localGripFactor: 0.64,
+        localSpeedFactor: 0.74,
+        localRoughness: 0.0145,
+      };
+    }
+    const uTech = distToEllipseNorm(x, z, 30, -30, 18, 13);
+    if (Math.abs(uTech - 1.0) <= 0.22) {
+      return {
+        y,
+        onRampId: techCrest > 0.12 ? 'racetrack_tech_crest' : null,
+        surfaceType: 'tech_asphalt',
+        terrainLabelVi: 'Đường Đua Kỹ Thuật',
+        localGripFactor: 1.06,
+        localSpeedFactor: 1.04,
+        localRoughness: 0.0018,
+      };
+    }
+    return {
+      y,
+      onRampId: y > 0.16 ? 'racetrack_infield' : null,
+      surfaceType: 'track_turf',
+      terrainLabelVi: 'Thảm Cỏ Trường Đua',
+      localGripFactor: 0.86,
+      localSpeedFactor: 0.92,
+      localRoughness: 0.0052,
+    };
+  }
+
+  // MAP 5: CHRISTMAS FOREST (Frozen ice pond + snowdrifts + sled slope + cobblestone winter square)
+  if (dist <= 6.5) {
+    return {
+      y: 0,
+      onRampId: null,
+      surfaceType: 'winter_cobble',
+      terrainLabelVi: 'Quảng Trường Tuyết',
+      localGripFactor: 0.96,
+      localSpeedFactor: 1.0,
+      localRoughness: 0.003,
+    };
+  }
+
+  // Frozen Ice Pond centered at (-30, -24) radius 7.4m
+  const pondDist = Math.hypot(x + 30, z + 24);
+  if (pondDist <= 8.4) {
+    const pondMask = 1 - smoothstep01(5.8, 8.4, pondDist);
+    // Keep pond floor subtly recessed and glassy flat
+    const baseSnow = spawnBlend * 0.26;
+    const y = Math.max(0.02, baseSnow * (1 - pondMask * 0.65));
+    if (pondDist <= 7.2) {
+      return {
+        y,
+        onRampId: 'christmas_ice_pond',
+        surfaceType: 'frozen_ice',
+        terrainLabelVi: 'Hồ Băng Trơn Trượt',
+        localGripFactor: 0.42,
+        localSpeedFactor: 0.96,
+        localRoughness: 0.0012,
+      };
+    }
+  }
+
+  // Alpine snow drifts + gentle sled hill at North clearing (0, -34)
+  const driftHills =
+    spawnBlend *
+    (0.42 * (0.5 + 0.5 * Math.sin(x * 0.072) * Math.cos(z * 0.072)) +
+      smoothstep01(28, 60, dist) * 0.46 * (0.5 + 0.5 * Math.cos(x * 0.048 + z * 0.04)));
+  const sledDist = Math.hypot(x, z + 34);
+  const sledHill = sledDist < 12.0 ? 0.52 * Math.exp(-Math.pow(sledDist / 6.2, 2)) : 0;
+  const y = driftHills + sledHill;
+
+  if (sledHill > 0.2) {
+    return {
+      y,
+      onRampId: 'christmas_sled_hill',
+      surfaceType: 'sled_slope',
+      terrainLabelVi: 'Dốc Trượt Tuyết 5D',
+      localGripFactor: 0.66,
+      localSpeedFactor: 0.92,
+      localRoughness: 0.0068,
+    };
+  }
+  if (y > 0.38) {
+    return {
+      y,
+      onRampId: 'christmas_snow_drift',
+      surfaceType: 'deep_snow_drift',
+      terrainLabelVi: 'Đụn Tuyết Xốp Dày',
+      localGripFactor: 0.71,
+      localSpeedFactor: 0.83,
+      localRoughness: 0.0095,
+    };
+  }
+  return {
+    y,
+    onRampId: y > 0.16 ? 'christmas_snow_trail' : null,
+    surfaceType: 'packed_snow',
+    terrainLabelVi: 'Đường Tuyết Nén',
+    localGripFactor: 0.85,
+    localSpeedFactor: 0.94,
+    localRoughness: 0.0046,
+  };
+}
+
 /**
- * Computes exact ground height Y and forward slope pitch angle (radians)
- * at any arena coordinate (x, z) across flat pavement and 3D calibration ramps.
+ * Computes exact ground height Y, pitch/roll angles, and local terrain surface physics
+ * at any arena coordinate (x, z) for the active map world.
  */
 export function getTerrainElevationAt(
   x: number,
   z: number,
-  headingRad = 0
-): { y: number; pitchRad: number; onRampId: string | null } {
-  let y = 0;
-  let gradX = 0;
-  let gradZ = 0;
-  let onRampId: string | null = null;
+  headingRad = 0,
+  mapId: SimulationMapId = 'original'
+): TerrainElevationResult {
+  const center = sampleRawTerrainAndSurface(x, z, mapId);
+  const eps = 0.08;
+  const yXp = sampleRawTerrainAndSurface(x + eps, z, mapId).y;
+  const yXm = sampleRawTerrainAndSurface(x - eps, z, mapId).y;
+  const yZp = sampleRawTerrainAndSurface(x, z + eps, mapId).y;
+  const yZm = sampleRawTerrainAndSurface(x, z - eps, mapId).y;
 
-  for (const r of ELEVATION_RAMPS) {
-    const dx = x - r.centerX;
-    const dz = z - r.centerZ;
-    if (Math.abs(dx) <= r.halfWidth && Math.abs(dz) <= r.halfLength) {
-      const along = r.axis === 'z' ? dz : dx;
-      const halfSpan = r.axis === 'z' ? r.halfLength : r.halfWidth;
-      const t = along / halfSpan; // -1 to +1
-      // Smooth raised cosine profile: 0 at edges, peakHeight at t=0
-      const phase = (t + 1) * Math.PI * 0.5; // 0 .. PI
-      const h = Math.sin(phase);
-      const val = r.peakHeight * h * h;
-      if (val > y) {
-        y = val;
-        onRampId = r.id;
-        // d/du [peak * sin^2(phase)] = peak * sin(2*phase) * (PI / (2 * halfSpan))
-        const slope = r.peakHeight * Math.sin(2 * phase) * (Math.PI / (2 * halfSpan));
-        if (r.axis === 'z') {
-          gradZ = slope;
-          gradX = 0;
-        } else {
-          gradX = slope;
-          gradZ = 0;
-        }
-      }
-    }
-  }
+  const gradX = (yXp - yXm) / (2 * eps);
+  const gradZ = (yZp - yZm) / (2 * eps);
 
-  // Project ground gradient onto robot forward vector (sin heading, cos heading)
   const fwdSlope = Math.sin(headingRad) * gradX + Math.cos(headingRad) * gradZ;
-  // Nose pitches UP (negative rotation.x in Three.js) when climbing positive slope
-  const pitchRad = Math.abs(fwdSlope) < 1e-6 ? 0 : -Math.atan(fwdSlope);
+  const leftSlope = Math.cos(headingRad) * gradX - Math.sin(headingRad) * gradZ;
+  const pitchRad = Math.abs(fwdSlope) < 1e-5 ? 0 : -Math.atan(fwdSlope);
+  const rollRad = Math.abs(leftSlope) < 1e-5 ? 0 : Math.atan(leftSlope);
 
-  return { y, pitchRad, onRampId };
+  return {
+    ...center,
+    pitchRad,
+    rollRad,
+  };
 }
 
 /**
- * 5D weather & surface physics modifiers affecting tire grip, speed scaling, and crosswind drift.
+ * Returns surface grip and mobility modifiers unique to each 3D map world.
  */
-export function compute5DWeatherPhysics(weather: WeatherType): {
+export function computeMapPhysicsModifier(mapId: SimulationMapId): {
+  gripFactor: number;
+  speedFactor: number;
+  dampingFactor: number;
+  gravityLabel: string;
+} {
+  if (mapId === 'moon') {
+    return { gripFactor: 0.78, speedFactor: 0.9, dampingFactor: 1.12, gravityLabel: '0.16 G' };
+  }
+  if (mapId === 'ocean') {
+    return { gripFactor: 0.82, speedFactor: 0.78, dampingFactor: 0.88, gravityLabel: '40m Depth' };
+  }
+  if (mapId === 'meadow') {
+    return { gripFactor: 0.91, speedFactor: 0.95, dampingFactor: 1.03, gravityLabel: '1.00 G' };
+  }
+  if (mapId === 'racetrack') {
+    return { gripFactor: 1.06, speedFactor: 1.08, dampingFactor: 0.96, gravityLabel: '1.00 G' };
+  }
+  if (mapId === 'christmas_forest') {
+    return { gripFactor: 0.74, speedFactor: 0.88, dampingFactor: 1.14, gravityLabel: '1.00 G' };
+  }
+  return { gripFactor: 1.0, speedFactor: 1.0, dampingFactor: 1.0, gravityLabel: '1.00 G' };
+}
+
+/**
+ * 5D weather & surface physics modifiers affecting tire grip, speed scaling,
+ * crosswind/cyclone gust drift, rotational wind torque, and atmospheric fog density.
+ */
+export function compute5DWeatherPhysics(
+  weather: WeatherType,
+  elapsedSec = 0
+): {
   gripPercent: number;
   tractionMultiplier: number;
   angularDampingMultiplier: number;
   windDriftX: number;
   windDriftZ: number;
+  windTorque: number;
+  fogDensityMultiplier: number;
+  labelVi: string;
+  physicsEffectVi: string;
 } {
   if (weather === 'rain') {
     return {
       gripPercent: 74,
       tractionMultiplier: 0.91,
-      angularDampingMultiplier: 1.09, // slightly looser steering on wet asphalt
+      angularDampingMultiplier: 1.09,
       windDriftX: 0,
       windDriftZ: 0,
+      windTorque: 0,
+      fogDensityMultiplier: 1.35,
+      labelVi: 'Mưa Rào 5D',
+      physicsEffectVi: 'Mặt sàn ướt -25% bám · Quán tính trượt cao',
     };
   }
   if (weather === 'wind_dust') {
@@ -127,6 +753,52 @@ export function compute5DWeatherPhysics(weather: WeatherType): {
       angularDampingMultiplier: 1.02,
       windDriftX: 0.045,
       windDriftZ: 0.018,
+      windTorque: 0,
+      fogDensityMultiplier: 1.25,
+      labelVi: 'Gió Bụi',
+      physicsEffectVi: 'Gió thổi nhẹ 0.05 m/s · Bụi khô -7% bám',
+    };
+  }
+  if (weather === 'dense_fog') {
+    return {
+      gripPercent: 84,
+      tractionMultiplier: 0.92,
+      angularDampingMultiplier: 1.08,
+      windDriftX: 0,
+      windDriftZ: 0,
+      windTorque: 0,
+      fogDensityMultiplier: 3.6,
+      labelVi: 'Sương Mù Dày Đặc',
+      physicsEffectVi: 'Ẩm mặt đường 84% bám · Kéo 0.92x · Tầm nhìn ngắn',
+    };
+  }
+  if (weather === 'snow') {
+    return {
+      gripPercent: 64,
+      tractionMultiplier: 0.84,
+      angularDampingMultiplier: 1.22,
+      windDriftX: 0.024,
+      windDriftZ: 0.012,
+      windTorque: 0,
+      fogDensityMultiplier: 1.55,
+      labelVi: 'Tuyết Rơi 5D',
+      physicsEffectVi: 'Băng tuyết 64% bám · Lực kéo 0.84x · Đánh lái trễ',
+    };
+  }
+  if (weather === 'cyclone') {
+    const gustX = 0.19 + Math.sin(elapsedSec * 1.35) * 0.12;
+    const gustZ = 0.09 + Math.cos(elapsedSec * 1.1) * 0.1;
+    const windTorque = parseFloat((0.22 * Math.sin(elapsedSec * 1.7 + 0.6)).toFixed(4));
+    return {
+      gripPercent: 68,
+      tractionMultiplier: 0.86,
+      angularDampingMultiplier: 1.18,
+      windDriftX: parseFloat(gustX.toFixed(4)),
+      windDriftZ: parseFloat(gustZ.toFixed(4)),
+      windTorque,
+      fogDensityMultiplier: 1.5,
+      labelVi: 'Gió Lốc Xoáy',
+      physicsEffectVi: 'Gió xoáy xô ngang ±0.31 m/s · Lệch lái trực tiếp',
     };
   }
   return {
@@ -135,8 +807,385 @@ export function compute5DWeatherPhysics(weather: WeatherType): {
     angularDampingMultiplier: 1.0,
     windDriftX: 0,
     windDriftZ: 0,
+    windTorque: 0,
+    fogDensityMultiplier: 1.0,
+    labelVi: 'Trời Quang',
+    physicsEffectVi: 'Mặt sàn khô tối ưu 99% bám · Không nhiễu gió',
   };
 }
+
+export interface DriftPhysicsParams {
+  driftEnabled: boolean;
+  worldVelX: number;
+  worldVelZ: number;
+  headingRad: number;
+  targetLinearVel: number;
+  targetAngularVel: number;
+  mapId: SimulationMapId;
+  surfaceType?: string;
+  effectiveGrip: number;
+  dt: number;
+}
+
+export interface DriftPhysicsResult {
+  nextWorldVelX: number;
+  nextWorldVelZ: number;
+  effectiveAngularVel: number;
+  lateralSlipSpeed: number;
+  driftSlipAngleDeg: number;
+  driftIntensity: number;
+  driftSlipPercentBoost: number;
+  isDrifting: boolean;
+}
+
+/**
+ * Simulates high-speed lateral tire slip, power-sliding momentum, and controlled oversteer
+ * when 'Drift Physics' mode is active (especially pronounced on racetrack circuits and low-grip zones).
+ */
+export function computeDriftPhysicsStep(params: DriftPhysicsParams): DriftPhysicsResult {
+  const safeDt = Math.max(0.004, Math.min(0.1, params.dt));
+  const sinH = Math.sin(params.headingRad);
+  const cosH = Math.cos(params.headingRad);
+  const targetVx = sinH * params.targetLinearVel;
+  const targetVz = cosH * params.targetLinearVel;
+
+  if (!params.driftEnabled) {
+    return {
+      nextWorldVelX: targetVx,
+      nextWorldVelZ: targetVz,
+      effectiveAngularVel: params.targetAngularVel,
+      lateralSlipSpeed: 0,
+      driftSlipAngleDeg: 0,
+      driftIntensity: 0,
+      driftSlipPercentBoost: 0,
+      isDrifting: false,
+    };
+  }
+
+  const grip = Math.max(0.22, Math.min(1.1, params.effectiveGrip));
+  const absTargetSpeed = Math.abs(params.targetLinearVel);
+  const absTurn = Math.abs(params.targetAngularVel);
+  const currentSpeed = Math.hypot(params.worldVelX, params.worldVelZ);
+
+  const isRacingTrackContext =
+    params.mapId === 'racetrack' ||
+    params.surfaceType === 'banked_asphalt' ||
+    params.surfaceType === 'tech_asphalt' ||
+    params.surfaceType === 'race_asphalt' ||
+    params.surfaceType === 'f1_paddock';
+
+  // Project existing world velocity onto chassis forward (sinH, cosH) and outward right (cosH, -sinH)
+  const fwdComp = params.worldVelX * sinH + params.worldVelZ * cosH;
+  const latComp = params.worldVelX * cosH - params.worldVelZ * sinH;
+
+  const isHighSpeedCorner =
+    (absTargetSpeed > 1.2 || currentSpeed > 1.2) && absTurn > 0.42;
+
+  // Forward throttle stays responsive; lateral grip breaks cleanly during high-speed cornering
+  const fwdGripRate = isRacingTrackContext ? 11.5 * Math.max(0.55, grip) : 9.8 * Math.max(0.48, grip);
+  let latGripRate: number;
+  if (absTargetSpeed < 0.12 && currentSpeed < 0.28) {
+    // Crisp settle when stopping
+    latGripRate = 12.5;
+  } else if (isHighSpeedCorner) {
+    const cornerEnergy = Math.min(1.0, Math.max(0, (Math.max(absTargetSpeed, currentSpeed) - 1.1) / 2.2));
+    const trackCompoundFactor = isRacingTrackContext ? 1.45 : 2.1;
+    latGripRate = Math.max(1.15, trackCompoundFactor * grip * (1.15 - cornerEnergy * 0.48));
+  } else {
+    latGripRate = (isRacingTrackContext ? 5.2 : 6.4) * Math.max(0.45, grip);
+  }
+
+  const fwdAlpha = 1 - Math.exp(-fwdGripRate * safeDt);
+  const nextFwd = fwdComp + (params.targetLinearVel - fwdComp) * fwdAlpha;
+  const nextLat = latComp * Math.exp(-latGripRate * safeDt);
+
+  const nextWorldVelX = sinH * nextFwd + cosH * nextLat;
+  const nextWorldVelZ = cosH * nextFwd - sinH * nextLat;
+
+  const nextSpeed = Math.hypot(nextWorldVelX, nextWorldVelZ);
+  const absLat = Math.abs(nextLat);
+  const driftIntensity = Math.min(1, Math.max(0, (absLat - 0.14) / 1.35));
+  const driftSlipAngleDeg =
+    nextSpeed > 0.3
+      ? Math.round((Math.atan2(absLat, Math.max(0.25, Math.abs(nextFwd))) * 180) / Math.PI)
+      : 0;
+  const isDrifting = driftIntensity > 0.16 && nextSpeed > 0.75;
+
+  // Controlled rear-end oversteer bite while cornering in drift mode
+  const oversteerGain =
+    isHighSpeedCorner && isRacingTrackContext
+      ? 1 + Math.min(0.32, driftIntensity * 0.28 + 0.1)
+      : isHighSpeedCorner
+      ? 1 + Math.min(0.22, driftIntensity * 0.2)
+      : 1;
+
+  const driftSlipPercentBoost = Math.round(
+    driftIntensity * (isRacingTrackContext ? 44 : 34) + (isHighSpeedCorner ? 12 : 0)
+  );
+
+  return {
+    nextWorldVelX,
+    nextWorldVelZ,
+    effectiveAngularVel: params.targetAngularVel * oversteerGain,
+    lateralSlipSpeed: nextLat,
+    driftSlipAngleDeg,
+    driftIntensity,
+    driftSlipPercentBoost,
+    isDrifting,
+  };
+}
+
+export interface Dynamics5DResult {
+  gForce: number;
+  tireSlipPercent: number;
+  roughnessAmp: number;
+  airTempC: number;
+}
+
+/**
+ * Computes realistic 5D inertial G-forces, tire traction slip percentage, road-roughness
+ * micro-suspension amplitude, and ambient world temperature.
+ */
+export function compute5DDynamicsState(params: {
+  linearVel: number;
+  angularVel: number;
+  prevLinearVel: number;
+  mapId: SimulationMapId;
+  weather: WeatherType;
+  dt: number;
+  localGripFactor?: number;
+  localRoughness?: number;
+  driftSlipPercentBoost?: number;
+  driftLateralSpeed?: number;
+}): Dynamics5DResult {
+  const safeDt = Math.max(0.008, params.dt);
+  const weatherPhys = compute5DWeatherPhysics(params.weather);
+  const mapPhys = computeMapPhysicsModifier(params.mapId);
+  const localGrip = params.localGripFactor ?? 1.0;
+  const effectiveGrip = Math.max(0.22, Math.min(1.05, (weatherPhys.gripPercent / 100) * mapPhys.gripFactor * localGrip));
+
+  const rawLongAccel = (params.linearVel - params.prevLinearVel) / safeDt;
+  const longAccel = Math.max(-7.5, Math.min(7.5, rawLongAccel * 0.35));
+  const cycloneBuffet = params.weather === 'cyclone' ? 0.65 : 0;
+  const driftLatG = Math.abs(params.driftLateralSpeed ?? 0) * 1.35;
+  const latAccel = Math.abs(params.linearVel * params.angularVel) * 0.45 + cycloneBuffet + driftLatG;
+  const inertialG = Math.hypot(longAccel, latAccel) / 9.81;
+
+  const baseG = params.mapId === 'moon' ? 0.16 : params.mapId === 'ocean' ? 0.85 : 1.0;
+  const gForce = parseFloat(Math.hypot(baseG, inertialG).toFixed(2));
+
+  // Tire slip emerges noticeably during sharp cornering, abrupt braking, low-grip terrain, or Drift Physics slides
+  const lateralLoad = Math.abs(params.angularVel) * (0.22 + Math.abs(params.linearVel) * 0.16);
+  const tractionLoad = Math.abs(longAccel) * 0.045 + lateralLoad;
+  const gripAllowance = effectiveGrip * 0.42;
+  const driftBoost = Math.max(0, params.driftSlipPercentBoost ?? 0);
+  let tireSlipPercent = 0;
+  if (Math.abs(params.linearVel) > 0.08 || Math.abs(params.angularVel) > 0.12 || driftBoost > 0) {
+    const baseRollSlip = Math.round(Math.max(0, 1 - effectiveGrip) * 14);
+    const excess = Math.max(0, tractionLoad - gripAllowance * 0.35);
+    const maxCap = driftBoost > 0 ? 96 : 72;
+    tireSlipPercent = Math.round(
+      Math.min(maxCap, baseRollSlip + (excess / Math.max(0.22, effectiveGrip)) * 34 + driftBoost)
+    );
+  }
+
+  const baseRoughness =
+    params.localRoughness ??
+    (params.mapId === 'moon'
+      ? 0.0065
+      : params.mapId === 'meadow'
+      ? 0.0055
+      : params.mapId === 'christmas_forest'
+      ? 0.0062
+      : params.mapId === 'racetrack'
+      ? 0.0018
+      : params.mapId === 'ocean'
+      ? 0.0022
+      : 0.003);
+  const weatherRoughBoost =
+    params.weather === 'snow' ? 0.0026 : params.weather === 'cyclone' ? 0.0042 : 0;
+  const roughnessAmp =
+    Math.abs(params.linearVel) > 0.1
+      ? (baseRoughness + weatherRoughBoost) * Math.min(1.4, Math.abs(params.linearVel) / 2.0)
+      : params.weather === 'cyclone'
+      ? 0.0028
+      : 0;
+
+  let airTempC = 26;
+  if (params.mapId === 'moon') airTempC = -18;
+  else if (params.mapId === 'ocean') airTempC = params.weather === 'snow' ? 2 : 4;
+  else if (params.mapId === 'meadow') {
+    airTempC =
+      params.weather === 'snow'
+        ? -2
+        : params.weather === 'dense_fog'
+        ? 16
+        : params.weather === 'rain'
+        ? 19
+        : params.weather === 'cyclone'
+        ? 18
+        : 24;
+  } else if (params.mapId === 'racetrack') {
+    airTempC =
+      params.weather === 'snow'
+        ? -1
+        : params.weather === 'dense_fog'
+        ? 19
+        : params.weather === 'rain'
+        ? 22
+        : params.weather === 'cyclone'
+        ? 21
+        : params.weather === 'wind_dust'
+        ? 32
+        : 29;
+  } else if (params.mapId === 'christmas_forest') {
+    airTempC =
+      params.weather === 'snow'
+        ? -14
+        : params.weather === 'cyclone'
+        ? -11
+        : params.weather === 'rain'
+        ? -8
+        : -6;
+  } else {
+    airTempC =
+      params.weather === 'snow'
+        ? -3
+        : params.weather === 'dense_fog'
+        ? 18
+        : params.weather === 'rain'
+        ? 21
+        : params.weather === 'cyclone'
+        ? 20
+        : params.weather === 'wind_dust'
+        ? 29
+        : 26;
+  }
+
+  return {
+    gForce,
+    tireSlipPercent,
+    roughnessAmp,
+    airTempC,
+  };
+}
+
+export interface Graphics5DVisualsParams {
+  linearVel: number;
+  angularVel: number;
+  gForce: number;
+  tireSlipPercent: number;
+  weather: WeatherType;
+  mapId: SimulationMapId;
+  cpuTemp: number;
+  graphics5d: boolean;
+}
+
+export interface Graphics5DVisualsResult {
+  headlightBeamOpacity: number;
+  underglowColorHex: number;
+  underglowIntensity: number;
+  thermalGlowIntensity: number;
+  speedVignetteOpacity: number;
+  rainLensOpacity: number;
+  floorWetRoughness: number;
+  bloomStrength: number;
+}
+
+/**
+ * Computes deterministic 5D optical/visual feedback intensities (bloom, volumetric headlights,
+ * traction telemetry underglow, Jetson heatsink thermal glow, wet road roughness, and peripheral lens optics).
+ */
+export function compute5DGraphicsVisuals(params: Graphics5DVisualsParams): Graphics5DVisualsResult {
+  const dryRoughness =
+    params.mapId === 'moon'
+      ? 0.94
+      : params.mapId === 'ocean'
+      ? 0.78
+      : params.mapId === 'meadow'
+      ? 0.92
+      : params.mapId === 'racetrack'
+      ? 0.62
+      : params.mapId === 'christmas_forest'
+      ? 0.84
+      : 0.88;
+
+  if (!params.graphics5d) {
+    return {
+      headlightBeamOpacity: 0,
+      underglowColorHex: 0x10b981,
+      underglowIntensity: 0,
+      thermalGlowIntensity: 0,
+      speedVignetteOpacity: 0,
+      rainLensOpacity: 0,
+      floorWetRoughness: params.weather === 'rain' ? 0.22 : dryRoughness,
+      bloomStrength: 0,
+    };
+  }
+
+  const absSpeed = Math.abs(params.linearVel);
+  const absTurn = Math.abs(params.angularVel);
+
+  const isAtmosphericDark =
+    params.mapId === 'christmas_forest' ||
+    params.mapId === 'ocean' ||
+    params.mapId === 'moon' ||
+    params.weather === 'rain' ||
+    params.weather === 'dense_fog' ||
+    params.weather === 'snow' ||
+    params.weather === 'cyclone';
+  const headlightBeamOpacity = parseFloat(
+    (isAtmosphericDark ? 0.085 : 0.055 + Math.min(0.03, absSpeed * 0.008)).toFixed(3)
+  );
+
+  let underglowColorHex = 0x10b981; // Emerald steady grip
+  if (params.tireSlipPercent >= 44 || params.gForce >= 1.45) {
+    underglowColorHex = 0xf43f5e; // Crimson high-G / heavy slip
+  } else if (params.tireSlipPercent >= 26) {
+    underglowColorHex = 0xf59e0b; // Amber traction warning
+  } else if (absSpeed > 1.2 || absTurn > 0.8) {
+    underglowColorHex = 0x22d3ee; // Cyan dynamic cruise
+  }
+
+  const underglowIntensity = parseFloat(
+    Math.min(
+      0.45,
+      0.16 +
+        Math.min(0.14, absSpeed * 0.035) +
+        Math.min(0.15, params.tireSlipPercent * 0.0025)
+    ).toFixed(3)
+  );
+
+  const thermalGlowIntensity = parseFloat(
+    Math.max(0.08, Math.min(0.55, (params.cpuTemp - 40) / 36)).toFixed(3)
+  );
+
+  const speedVignetteOpacity = parseFloat(
+    Math.max(0, Math.min(0.36, ((absSpeed - 1.8) / 4.2) * 0.34)).toFixed(3)
+  );
+
+  const rainLensOpacity = params.weather === 'rain' ? 0.22 : 0;
+  const floorWetRoughness = params.weather === 'rain' ? 0.15 : dryRoughness;
+
+  const bloomStrength =
+    params.mapId === 'christmas_forest' || params.mapId === 'ocean'
+      ? 0.16
+      : params.mapId === 'racetrack'
+      ? 0.15
+      : 0.12;
+
+  return {
+    headlightBeamOpacity,
+    underglowColorHex,
+    underglowIntensity,
+    thermalGlowIntensity,
+    speedVignetteOpacity,
+    rainLensOpacity,
+    floorWetRoughness,
+    bloomStrength,
+  };
+}
+
 
 export const JETBOT_SPECS = {
   wheelBase: 0.14, // distance between left and right wheels in meters (140mm)
@@ -201,8 +1250,8 @@ export interface DriveInputs {
 }
 
 export const HARMONIZED_SPECS = {
-  maxLinearSpeed: 3.1, // arena m/s at 100% speed (calibrated for expanded 120m proving ground)
-  maxAngularSpeed: 2.55, // rad/s (~146 deg/s) at 100% speed
+  maxLinearSpeed: 3.25, // arena m/s at 100% speed (up to 6.5 m/s at 200% Turbo)
+  maxAngularSpeed: 2.75, // rad/s (~157 deg/s) at 100% speed
   effectiveWheelBase: 1.68, // distance between left and right wheel centers in arena units
   effectiveWheelRadius: 0.38, // wheel radius in arena units
 };
@@ -220,9 +1269,9 @@ export function computeHarmonizedDrive(
   leftRpm: number;
   rightRpm: number;
 } {
-  const speedScale = Math.max(0.1, Math.min(1.0, speedPercent / 100));
+  const speedScale = Math.max(0.1, Math.min(2.0, speedPercent / 100));
   const baseLinear = HARMONIZED_SPECS.maxLinearSpeed * speedScale;
-  const baseAngular = HARMONIZED_SPECS.maxAngularSpeed * speedScale;
+  const baseAngular = HARMONIZED_SPECS.maxAngularSpeed * Math.min(1.45, speedScale);
 
   let linear = 0;
   let angular = 0;
@@ -230,7 +1279,7 @@ export function computeHarmonizedDrive(
   if (inputs.forward && !inputs.backward) {
     linear = baseLinear;
   } else if (inputs.backward && !inputs.forward) {
-    linear = -baseLinear * 0.75; // reverse slightly slower
+    linear = -baseLinear * 0.78; // reverse slightly slower
   }
 
   // Steering:
@@ -527,7 +1576,7 @@ export const GROUND_TRACK_LOOPS: Record<
     spawn: { x: 0, z: 7.6, heading: Math.PI / 2 },
   },
   race_track: {
-    nameVi: 'Đường Đua CMU 120m',
+    nameVi: 'Đường Đua CMU 200m',
     waypoints: Array.from({ length: 180 }, (_, i) => {
       const a = (i / 180) * Math.PI * 2;
       return { x: 30 + Math.cos(a) * 18.0, z: -30 + Math.sin(a) * 13.0 };

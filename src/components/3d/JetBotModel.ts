@@ -46,7 +46,24 @@ export interface JetBotModelRefs {
   getPartBounding: (partId: string) => { center: THREE.Vector3; size: THREE.Vector3; radius: number } | null;
   setHeadlights: (enabled: boolean) => void;
   setLaserBeamVisible: (enabled: boolean) => void;
-  updateMotionDynamics: (linearVel: number, angularVel: number, isBraking: boolean, turnDir: number, dt: number) => void;
+  setGraphics5DEnabled: (enabled: boolean) => void;
+  updateMotionDynamics: (
+    linearVel: number,
+    angularVel: number,
+    isBraking: boolean,
+    turnDir: number,
+    dt: number,
+    dynamics5d?: {
+      cpuTemp?: number;
+      roughnessAmp?: number;
+      elapsed?: number;
+      tireSlipPercent?: number;
+      underglowColorHex?: number;
+      underglowIntensity?: number;
+      headlightBeamOpacity?: number;
+      thermalGlowIntensity?: number;
+    }
+  ) => void;
   updateAutonomyVisuals: (params: {
     mode: 'manual' | 'obstacle_avoidance' | 'line_follower';
     steerAngle: number;
@@ -556,23 +573,26 @@ export function buildJetBotModel(options: JetBotBuildOptions = {}): JetBotModelR
   // 0. CALIBRATED PBR MATERIAL LIBRARY
   // =========================================================================
   const anodizedMaps = createAnodizedMetalMaps(anisotropy);
-  const matChassisGreen = new THREE.MeshStandardMaterial({
+  const matChassisGreen = new THREE.MeshPhysicalMaterial({
     color: 0x15803d, // rich authentic emerald anodized aluminum (matches real lab chassis)
-    metalness: 0.56,
-    roughness: 0.42,
-    envMapIntensity: 0.55,
+    metalness: 0.58,
+    roughness: 0.38,
+    clearcoat: 0.28,
+    clearcoatRoughness: 0.28,
+    envMapIntensity: 0.62,
     bumpMap: anodizedMaps.bumpMap,
-    bumpScale: 0.005,
+    bumpScale: 0.006,
     roughnessMap: anodizedMaps.roughnessMap,
     name: 'mat_chassis_green',
   });
 
   const matBlueRim = new THREE.MeshPhysicalMaterial({
     color: 0x0284c7, // electric metallic blue anodized alloy (anh3/anh4/anh6)
-    metalness: 0.9,
-    roughness: 0.16,
-    clearcoat: 0.85,
-    clearcoatRoughness: 0.12,
+    metalness: 0.92,
+    roughness: 0.14,
+    clearcoat: 0.9,
+    clearcoatRoughness: 0.1,
+    envMapIntensity: 0.95,
     name: 'mat_blue_rim',
   });
 
@@ -580,98 +600,117 @@ export function buildJetBotModel(options: JetBotBuildOptions = {}): JetBotModelR
   const matTireRubber = new THREE.MeshStandardMaterial({
     map: tireMaps.map,
     color: 0xffffff,
-    roughness: 0.9,
-    metalness: 0.04,
+    roughness: 0.85,
+    metalness: 0.05,
     bumpMap: tireMaps.bumpMap,
-    bumpScale: 0.032,
+    bumpScale: 0.048,
+    envMapIntensity: 0.38,
     name: 'mat_tire_rubber',
   });
 
   const matTireSideRubber = new THREE.MeshStandardMaterial({
     color: 0x17191e,
-    roughness: 0.88,
+    roughness: 0.86,
     metalness: 0.04,
+    envMapIntensity: 0.28,
     name: 'mat_tire_side_rubber',
   });
 
   const matBrassHex = new THREE.MeshStandardMaterial({
     color: 0xd49428,
-    metalness: 0.9,
-    roughness: 0.24,
+    metalness: 0.92,
+    roughness: 0.22,
+    envMapIntensity: 0.95,
     name: 'mat_brass',
   });
 
   const matChrome = new THREE.MeshStandardMaterial({
     color: 0xe2e8f0,
-    metalness: 0.94,
-    roughness: 0.16,
+    metalness: 0.96,
+    roughness: 0.14,
+    envMapIntensity: 1.05,
     name: 'mat_chrome',
   });
 
   const matBrushedSteel = new THREE.MeshStandardMaterial({
     color: 0xcbd5e1,
-    metalness: 0.88,
-    roughness: 0.28,
+    metalness: 0.9,
+    roughness: 0.24,
     bumpMap: anodizedMaps.bumpMap,
-    bumpScale: 0.004,
+    bumpScale: 0.005,
+    envMapIntensity: 0.85,
     name: 'mat_brushed_steel',
   });
 
   const jetsonPcbTex = createPcbTexture('jetson', anisotropy);
-  const matJetsonPcb = new THREE.MeshStandardMaterial({
+  const matJetsonPcb = new THREE.MeshPhysicalMaterial({
     map: jetsonPcbTex,
     color: 0xffffff,
-    roughness: 0.48,
-    metalness: 0.18,
+    roughness: 0.62,
+    metalness: 0.14,
+    clearcoat: 0.12,
+    clearcoatRoughness: 0.48,
+    bumpMap: anodizedMaps.bumpMap,
+    bumpScale: 0.004,
+    envMapIntensity: 0.28,
     name: 'mat_jetson_pcb',
   });
 
   const wavesharePcbTex = createPcbTexture('waveshare', anisotropy);
-  const matWavesharePcb = new THREE.MeshStandardMaterial({
+  const matWavesharePcb = new THREE.MeshPhysicalMaterial({
     map: wavesharePcbTex,
     color: 0xffffff,
-    roughness: 0.45,
-    metalness: 0.2,
+    roughness: 0.6,
+    metalness: 0.14,
+    clearcoat: 0.12,
+    clearcoatRoughness: 0.48,
+    bumpMap: anodizedMaps.bumpMap,
+    bumpScale: 0.004,
+    envMapIntensity: 0.28,
     name: 'mat_waveshare_pcb',
   });
 
   const matAcrylicBlack = new THREE.MeshPhysicalMaterial({
     color: 0x0d1117,
-    roughness: 0.44,
-    metalness: 0.06,
-    clearcoat: 0.24,
-    clearcoatRoughness: 0.36,
-    envMapIntensity: 0.3,
+    roughness: 0.52,
+    metalness: 0.05,
+    clearcoat: 0.18,
+    clearcoatRoughness: 0.38,
+    envMapIntensity: 0.24,
     name: 'mat_acrylic_black',
   });
 
   const matBlackAluminum = new THREE.MeshStandardMaterial({
     color: 0x17191f,
-    metalness: 0.72,
-    roughness: 0.36,
+    metalness: 0.78,
+    roughness: 0.3,
     bumpMap: anodizedMaps.bumpMap,
-    bumpScale: 0.004,
+    bumpScale: 0.005,
+    envMapIntensity: 0.72,
     name: 'mat_black_aluminum',
   });
 
   const matMattePlastic = new THREE.MeshStandardMaterial({
     color: 0x16181e,
-    roughness: 0.62,
+    roughness: 0.58,
     metalness: 0.08,
+    envMapIntensity: 0.38,
     name: 'mat_plastic',
   });
 
   const matBatteryCell = new THREE.MeshStandardMaterial({
     color: 0x15803d, // green 18650 Li-ion shrink wrap visible in anh3
-    roughness: 0.38,
-    metalness: 0.15,
+    roughness: 0.34,
+    metalness: 0.18,
+    envMapIntensity: 0.5,
     name: 'mat_battery_cell',
   });
 
   const matUsbBlue = new THREE.MeshStandardMaterial({
     color: 0x0284c7,
-    roughness: 0.38,
-    metalness: 0.08,
+    roughness: 0.36,
+    metalness: 0.1,
+    envMapIntensity: 0.45,
   });
 
   const matWhiteSwitch = new THREE.MeshStandardMaterial({
@@ -1182,23 +1221,38 @@ export function buildJetBotModel(options: JetBotBuildOptions = {}): JetBotModelR
     heatsinkGroup.add(fin);
   }
 
+  // 5D Thermal Core Glow nested inside heatsink fins (scales with CPU load)
+  const thermalCoreMat = new THREE.MeshBasicMaterial({
+    color: 0xf97316,
+    transparent: true,
+    opacity: 0.22,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const thermalCoreMesh = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.08, 0.48), thermalCoreMat);
+  thermalCoreMesh.position.set(0, 0.085, 0);
+  thermalCoreMesh.userData.isGuideVisual = true;
+  heatsinkGroup.add(thermalCoreMesh);
+
   // Fan mounting frame & 7-blade rotor on top of heatsink
   const fanFrame = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.05, 0.42), matMattePlastic);
   fanFrame.position.set(0, 0.22, 0);
   heatsinkGroup.add(fanFrame);
 
+  const fanRotorGroup = new THREE.Group();
+  fanRotorGroup.position.set(0, 0.225, 0);
   const fanHub = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.055, 16), matBlackAluminum);
-  fanHub.position.set(0, 0.225, 0);
-  heatsinkGroup.add(fanHub);
+  fanRotorGroup.add(fanHub);
 
   for (let b = 0; b < 7; b++) {
     const ba = (b * Math.PI * 2) / 7;
     const blade = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.012, 0.036), matMattePlastic);
-    blade.position.set(Math.cos(ba) * 0.11, 0.225, Math.sin(ba) * 0.11);
+    blade.position.set(Math.cos(ba) * 0.11, 0, Math.sin(ba) * 0.11);
     blade.rotation.y = -ba;
     blade.rotation.x = 0.35;
-    heatsinkGroup.add(blade);
+    fanRotorGroup.add(blade);
   }
+  heatsinkGroup.add(fanRotorGroup);
 
   // Yellow + Red PWM fan wire harness peeking neatly on I/O side (anh3)
   const fanWireCurve = new THREE.CatmullRomCurve3([
@@ -1372,20 +1426,38 @@ export function buildJetBotModel(options: JetBotBuildOptions = {}): JetBotModelR
   laserBeamLine.name = 'laser_beam_line';
   lidarTurret.add(laserBeamLine);
 
-  const laserFanGeo = new THREE.PlaneGeometry(8.0, 0.22);
+  const laserFanGeo = new THREE.PlaneGeometry(8.5, 0.28);
   laserFanGeo.rotateX(-Math.PI / 2);
-  laserFanGeo.translate(4.4, 0.0, 0);
+  laserFanGeo.translate(4.65, 0.0, 0);
   const laserFanMesh = new THREE.Mesh(
     laserFanGeo,
     new THREE.MeshBasicMaterial({
-      color: 0x06b6d4,
+      color: 0x22d3ee,
       transparent: true,
-      opacity: 0.11,
+      opacity: 0.2,
+      blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
       depthWrite: false,
     })
   );
+  laserFanMesh.userData.isGuideVisual = true;
   lidarTurret.add(laserFanMesh);
+
+  // 360° RPLIDAR Optical Ground Halo Ring projected around the chassis perimeter
+  const lidarGroundRingMat = new THREE.MeshBasicMaterial({
+    color: 0x06b6d4,
+    transparent: true,
+    opacity: 0.34,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const lidarGroundRingGeo = new THREE.RingGeometry(1.12, 1.18, 48);
+  lidarGroundRingGeo.rotateX(-Math.PI / 2);
+  const lidarGroundRing = new THREE.Mesh(lidarGroundRingGeo, lidarGroundRingMat);
+  lidarGroundRing.position.set(0, 0.025, 0);
+  lidarGroundRing.userData.isGuideVisual = true;
+  root.add(lidarGroundRing);
 
   lidarTurret.position.set(0, lidarBridgeY + 0.16, -0.05);
   lidarTurret.userData = { id: 'lidar', label: 'Cảm Biến Laser RPLIDAR 360°' };
@@ -1564,8 +1636,10 @@ export function buildJetBotModel(options: JetBotBuildOptions = {}): JetBotModelR
     return antGroup;
   }
 
-  groupAntennas.add(createWifiAntenna(true));
-  groupAntennas.add(createWifiAntenna(false));
+  const leftWifiAntenna = createWifiAntenna(true);
+  const rightWifiAntenna = createWifiAntenna(false);
+  groupAntennas.add(leftWifiAntenna);
+  groupAntennas.add(rightWifiAntenna);
 
   // =========================================================================
   // 9. LOW-PROFILE UNDER-LIP LED HEADLIGHTS & RECESSED BRAKE LIGHTS
@@ -1574,18 +1648,18 @@ export function buildJetBotModel(options: JetBotBuildOptions = {}): JetBotModelR
   const matHeadlightLens = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     emissive: 0xfffaed,
-    emissiveIntensity: 2.2,
+    emissiveIntensity: 1.15,
     roughness: 0.12,
   });
 
-  const leftSpot = new THREE.SpotLight(0xfffaed, 2.5, 18, Math.PI / 5, 0.5, 1.2);
+  const leftSpot = new THREE.SpotLight(0xfffaed, 1.35, 15, Math.PI / 5.5, 0.65, 1.6);
   leftSpot.position.set(-0.34, 0.26, 0.99);
-  leftSpot.target.position.set(-0.25, 0.04, 14.0);
+  leftSpot.target.position.set(-0.25, 0.04, 13.0);
   leftSpot.castShadow = !isSoftwareGl;
 
-  const rightSpot = new THREE.SpotLight(0xfffaed, 2.5, 18, Math.PI / 5, 0.5, 1.2);
+  const rightSpot = new THREE.SpotLight(0xfffaed, 1.35, 15, Math.PI / 5.5, 0.65, 1.6);
   rightSpot.position.set(0.34, 0.26, 0.99);
-  rightSpot.target.position.set(0.25, 0.04, 14.0);
+  rightSpot.target.position.set(0.25, 0.04, 13.0);
   rightSpot.castShadow = !isSoftwareGl;
 
   [-0.34, 0.34].forEach((hx) => {
@@ -1604,6 +1678,99 @@ export function buildJetBotModel(options: JetBotBuildOptions = {}): JetBotModelR
   groupChassis.add(leftSpot.target);
   groupChassis.add(rightSpot);
   groupChassis.add(rightSpot.target);
+
+  // 5D Volumetric LED Headlight Cones & Ground Light Pool (visible on both GPU & SoftwareGL)
+  const beamCanvas = document.createElement('canvas');
+  beamCanvas.width = 64;
+  beamCanvas.height = 128;
+  const bCtx = beamCanvas.getContext('2d')!;
+  // Note: CanvasTexture flipY=true maps y=0 to v=1 (ConeGeometry apex/lens tip) and y=128 to v=0 (far open base)
+  const bGrad = bCtx.createLinearGradient(0, 0, 0, 128);
+  bGrad.addColorStop(0, 'rgba(255, 252, 238, 0.42)');
+  bGrad.addColorStop(0.45, 'rgba(255, 248, 220, 0.14)');
+  bGrad.addColorStop(1, 'rgba(255, 248, 220, 0.0)');
+  bCtx.fillStyle = bGrad;
+  bCtx.fillRect(0, 0, 64, 128);
+  const beamTex = new THREE.CanvasTexture(beamCanvas);
+  beamTex.colorSpace = THREE.SRGBColorSpace;
+
+  const matVolumetricBeam = new THREE.MeshBasicMaterial({
+    map: beamTex,
+    color: 0xfff8dc,
+    transparent: true,
+    opacity: 0.075,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+
+  const beamConeGeo = new THREE.ConeGeometry(0.68, 3.8, 18, 1, true);
+  // Cone apex (+Y) rotates to -Z (lens) and wide base (-Y) extends forward (+Z)
+  beamConeGeo.rotateX(-Math.PI / 2);
+  beamConeGeo.translate(0, 0, 1.92);
+
+  const leftBeamCone = new THREE.Mesh(beamConeGeo, matVolumetricBeam);
+  leftBeamCone.position.set(-0.34, 0.252, 0.99);
+  leftBeamCone.rotation.y = -0.14;
+  leftBeamCone.rotation.x = 0.04;
+  leftBeamCone.userData.isGuideVisual = true;
+  groupChassis.add(leftBeamCone);
+
+  const rightBeamCone = new THREE.Mesh(beamConeGeo, matVolumetricBeam);
+  rightBeamCone.position.set(0.34, 0.252, 0.99);
+  rightBeamCone.rotation.y = 0.14;
+  rightBeamCone.rotation.x = 0.04;
+  rightBeamCone.userData.isGuideVisual = true;
+  groupChassis.add(rightBeamCone);
+
+  const poolCanvas = document.createElement('canvas');
+  poolCanvas.width = 128;
+  poolCanvas.height = 128;
+  const pCtx = poolCanvas.getContext('2d')!;
+  const pGrad = pCtx.createRadialGradient(64, 64, 6, 64, 64, 60);
+  pGrad.addColorStop(0, 'rgba(255, 250, 224, 0.36)');
+  pGrad.addColorStop(0.55, 'rgba(255, 245, 200, 0.10)');
+  pGrad.addColorStop(1, 'rgba(255, 245, 200, 0)');
+  pCtx.fillStyle = pGrad;
+  pCtx.fillRect(0, 0, 128, 128);
+  const headlightPoolMat = new THREE.MeshBasicMaterial({
+    map: new THREE.CanvasTexture(poolCanvas),
+    transparent: true,
+    opacity: 0.12,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const headlightPool = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 4.6), headlightPoolMat);
+  headlightPool.rotation.x = -Math.PI / 2;
+  headlightPool.position.set(0, 0.022, 3.4);
+  headlightPool.userData.isGuideVisual = true;
+  root.add(headlightPool);
+
+  // 5D Under-Chassis Telemetry Halo (hollow perimeter glow ring so chassis shadow remains crisp)
+  const haloCanvas = document.createElement('canvas');
+  haloCanvas.width = 128;
+  haloCanvas.height = 128;
+  const hCtx = haloCanvas.getContext('2d')!;
+  const hGrad = hCtx.createRadialGradient(64, 64, 18, 64, 64, 60);
+  hGrad.addColorStop(0, 'rgba(255, 255, 255, 0.05)');
+  hGrad.addColorStop(0.52, 'rgba(255, 255, 255, 0.45)');
+  hGrad.addColorStop(0.76, 'rgba(255, 255, 255, 0.22)');
+  hGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  hCtx.fillStyle = hGrad;
+  hCtx.fillRect(0, 0, 128, 128);
+  const underglowMat = new THREE.MeshBasicMaterial({
+    map: new THREE.CanvasTexture(haloCanvas),
+    color: 0x10b981,
+    transparent: true,
+    opacity: 0.18,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const underglowMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.75, 3.05), underglowMat);
+  underglowMesh.rotation.x = -Math.PI / 2;
+  underglowMesh.position.set(0, 0.019, 0.02);
+  underglowMesh.userData.isGuideVisual = true;
+  root.add(underglowMesh);
 
   // Rear Tail / Brake Lights tucked under rear edge
   const matTailLight = new THREE.MeshStandardMaterial({
@@ -2136,27 +2303,53 @@ export function buildJetBotModel(options: JetBotBuildOptions = {}): JetBotModelR
 
   let currentPitch = 0;
   let currentRoll = 0;
+  let antPitchFlex = 0;
+  let antRollFlex = 0;
+  let graphics5DEnabled = true;
+  let headlightsActive = true;
+  let laserActive = true;
+  const targetUnderglowColor = new THREE.Color(0x10b981);
+
+  const sync5DGuideVisibility = () => {
+    const showBeams = headlightsActive && graphics5DEnabled;
+    leftBeamCone.visible = showBeams;
+    rightBeamCone.visible = showBeams;
+    headlightPool.visible = showBeams;
+    underglowMesh.visible = graphics5DEnabled;
+    thermalCoreMesh.visible = graphics5DEnabled;
+    lidarGroundRing.visible = laserActive && graphics5DEnabled;
+  };
 
   const updateMotionDynamics = (
     linearVel: number,
     angularVel: number,
     isBraking: boolean,
     _turnDir: number,
-    dt: number
+    dt: number,
+    dynamics5d?: {
+      cpuTemp?: number;
+      roughnessAmp?: number;
+      elapsed?: number;
+      tireSlipPercent?: number;
+      underglowColorHex?: number;
+      underglowIntensity?: number;
+      headlightBeamOpacity?: number;
+      thermalGlowIntensity?: number;
+    }
   ) => {
     const isExploded = currentExplodeProgress > 0.02;
     let targetPitch = 0;
     if (!isExploded) {
       if (isBraking) {
-        targetPitch = 0.038;
-        matTailLight.emissiveIntensity = 2.8;
-        rearBrakeGlow.intensity = 1.6;
+        targetPitch = 0.042;
+        matTailLight.emissiveIntensity = 3.0;
+        rearBrakeGlow.intensity = 1.8;
       } else if (linearVel > 0.05) {
-        targetPitch = -0.022 * Math.min(1.0, linearVel / 2.2);
+        targetPitch = -0.025 * Math.min(1.0, linearVel / 2.2);
         matTailLight.emissiveIntensity = 0.8;
         rearBrakeGlow.intensity = 0.4;
       } else if (linearVel < -0.05) {
-        targetPitch = 0.024;
+        targetPitch = 0.026;
         matTailLight.emissiveIntensity = 2.0;
         rearBrakeGlow.intensity = 1.0;
       } else {
@@ -2166,37 +2359,95 @@ export function buildJetBotModel(options: JetBotBuildOptions = {}): JetBotModelR
       }
     }
 
-    const targetRoll = isExploded ? 0 : -0.04 * angularVel;
+    const targetRoll = isExploded ? 0 : -0.045 * angularVel;
 
-    currentPitch += (targetPitch - currentPitch) * Math.min(1, dt * 9);
-    currentRoll += (targetRoll - currentRoll) * Math.min(1, dt * 9);
+    currentPitch += (targetPitch - currentPitch) * Math.min(1, dt * 9.5);
+    currentRoll += (targetRoll - currentRoll) * Math.min(1, dt * 9.5);
 
-    groupChassis.rotation.x = currentPitch;
-    groupChassis.rotation.z = currentRoll;
-    groupMotorBoard.rotation.x = currentPitch;
-    groupMotorBoard.rotation.z = currentRoll;
-    groupJetson.rotation.x = currentPitch;
-    groupJetson.rotation.z = currentRoll;
-    groupTopDeck.rotation.x = currentPitch;
-    groupTopDeck.rotation.z = currentRoll;
-    groupLidar.rotation.x = currentPitch;
-    groupLidar.rotation.z = currentRoll;
-    groupCamera.rotation.x = currentPitch;
-    groupCamera.rotation.z = currentRoll;
-    groupAntennas.rotation.x = currentPitch;
-    groupAntennas.rotation.z = currentRoll;
+    // 5D Terrain micro-suspension vibration when rolling over surface roughness
+    const elapsed = dynamics5d?.elapsed ?? 0;
+    const roughAmp = !isExploded ? (dynamics5d?.roughnessAmp ?? 0) : 0;
+    const vibPitch = roughAmp > 0 ? Math.sin(elapsed * 26.0) * roughAmp * 1.9 : 0;
+    const vibRoll = roughAmp > 0 ? Math.cos(elapsed * 21.0) * roughAmp * 1.4 : 0;
+
+    const finalPitch = currentPitch + vibPitch;
+    const finalRoll = currentRoll + vibRoll;
+
+    groupChassis.rotation.x = finalPitch;
+    groupChassis.rotation.z = finalRoll;
+    groupMotorBoard.rotation.x = finalPitch;
+    groupMotorBoard.rotation.z = finalRoll;
+    groupJetson.rotation.x = finalPitch;
+    groupJetson.rotation.z = finalRoll;
+    groupIoPorts.rotation.x = finalPitch;
+    groupIoPorts.rotation.z = finalRoll;
+    groupTopDeck.rotation.x = finalPitch;
+    groupTopDeck.rotation.z = finalRoll;
+    groupLidar.rotation.x = finalPitch;
+    groupLidar.rotation.z = finalRoll;
+    groupCamera.rotation.x = finalPitch;
+    groupCamera.rotation.z = finalRoll;
+    groupAntennas.rotation.x = finalPitch;
+    groupAntennas.rotation.z = finalRoll;
+
+    // Spin 40mm Jetson PWM cooling fan proportionally to CPU thermal load
+    const thermalRatio = Math.max(0.25, Math.min(1.0, ((dynamics5d?.cpuTemp ?? 46) - 38) / 28));
+    fanRotorGroup.rotation.y += dt * (16 + thermalRatio * 26);
+
+    // Update 5D Optical & Telemetry Glow Layers
+    if (graphics5DEnabled) {
+      const pulse = 0.92 + Math.sin(elapsed * 3.8) * 0.08;
+      if (dynamics5d?.underglowColorHex !== undefined) {
+        targetUnderglowColor.setHex(dynamics5d.underglowColorHex);
+        underglowMat.color.lerp(targetUnderglowColor, Math.min(1, dt * 8));
+      }
+      const ugInt = dynamics5d?.underglowIntensity ?? 0.22;
+      underglowMat.opacity = ugInt * 0.32 * pulse;
+
+      const beamOp = dynamics5d?.headlightBeamOpacity ?? 0.065;
+      matVolumetricBeam.opacity = beamOp;
+      headlightPoolMat.opacity = Math.min(0.14, beamOp * 1.15);
+
+      const thermInt = dynamics5d?.thermalGlowIntensity ?? thermalRatio;
+      thermalCoreMat.opacity = 0.06 + thermInt * 0.16;
+      thermalCoreMat.color.setHex(thermInt > 0.68 ? 0xef4444 : thermInt > 0.42 ? 0xf97316 : 0x38bdf8);
+
+      lidarGroundRingMat.opacity = laserActive ? 0.16 + Math.sin(elapsed * 5.0) * 0.05 : 0;
+    }
+
+    // 5D Whip antenna spring sway under inertial acceleration/braking & turning
+    const targetAntPitch = isExploded
+      ? 0
+      : (isBraking ? 0.085 : -0.055 * Math.min(1, linearVel / 2.2)) + Math.sin(elapsed * 14) * (roughAmp * 4.5);
+    const targetAntRoll = isExploded ? 0 : -0.065 * angularVel;
+    antPitchFlex += (targetAntPitch - antPitchFlex) * Math.min(1, dt * 8);
+    antRollFlex += (targetAntRoll - antRollFlex) * Math.min(1, dt * 8);
+    leftWifiAntenna.rotation.x = -0.16 + antPitchFlex;
+    leftWifiAntenna.rotation.z = 0.14 + antRollFlex;
+    rightWifiAntenna.rotation.x = -0.16 + antPitchFlex;
+    rightWifiAntenna.rotation.z = -0.14 + antRollFlex;
   };
 
   const setHeadlights = (enabled: boolean) => {
+    headlightsActive = enabled;
     leftSpot.visible = enabled;
     rightSpot.visible = enabled;
-    matHeadlightLens.emissiveIntensity = enabled ? 2.2 : 0.2;
+    matHeadlightLens.emissiveIntensity = enabled ? 1.15 : 0.15;
+    sync5DGuideVisibility();
   };
 
   const setLaserBeamVisible = (enabled: boolean) => {
+    laserActive = enabled;
     laserBeamLine.visible = enabled;
     laserFanMesh.visible = enabled;
+    sync5DGuideVisibility();
   };
+
+  const setGraphics5DEnabled = (enabled: boolean) => {
+    graphics5DEnabled = enabled;
+    sync5DGuideVisibility();
+  };
+  sync5DGuideVisibility();
 
   const updateAutonomyVisuals = (params: {
     mode: 'manual' | 'obstacle_avoidance' | 'line_follower';
@@ -2278,6 +2529,7 @@ export function buildJetBotModel(options: JetBotBuildOptions = {}): JetBotModelR
     getPartBounding,
     setHeadlights,
     setLaserBeamVisible,
+    setGraphics5DEnabled,
     updateMotionDynamics,
     updateAutonomyVisuals,
   };

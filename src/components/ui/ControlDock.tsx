@@ -42,6 +42,8 @@ interface ControlDockProps {
   explodeProgress: number;
   onExplodeChange: (progress: number) => void;
   onOpenAnatomy?: () => void;
+  isZenMode?: boolean;
+  onToggleZenMode?: () => void;
 }
 
 export const ControlDock: React.FC<ControlDockProps> = ({
@@ -61,6 +63,8 @@ export const ControlDock: React.FC<ControlDockProps> = ({
   onCameraChange,
   explodeProgress,
   onExplodeChange,
+  isZenMode = false,
+  onToggleZenMode,
 }) => {
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [activePanel, setActivePanel] = useState<'drive' | 'camera' | 'explode'>('drive');
@@ -80,6 +84,16 @@ export const ControlDock: React.FC<ControlDockProps> = ({
       const key = e.key.toLowerCase();
       if (key === 'h') {
         setIsCollapsed((prev) => !prev);
+        return;
+      }
+
+      if (key === 'f' && onToggleZenMode) {
+        onToggleZenMode();
+        return;
+      }
+
+      if (e.key === 'Shift' && !e.repeat) {
+        onSpeedChange(200);
         return;
       }
 
@@ -183,12 +197,16 @@ export const ControlDock: React.FC<ControlDockProps> = ({
       window.removeEventListener('keyup', handleKeyUp);
       window.removeEventListener('blur', handleBlur);
     };
-  }, [onDriveInputs, onDriveStart, onDriveStop, onCameraChange, cameraMode]);
+  }, [onDriveInputs, onDriveStart, onDriveStop, onCameraChange, cameraMode, onToggleZenMode, onSpeedChange]);
 
   return (
     <div
-      className={`fixed bottom-4 left-1/2 -translate-x-1/2 z-30 transition-all duration-300 w-[95vw] max-w-3xl ${
-        isCollapsed ? 'translate-y-[calc(100%-36px)]' : 'translate-y-0'
+      className={`fixed bottom-2.5 left-1/2 -translate-x-1/2 z-30 transition-all duration-300 w-[94vw] max-w-[710px] ${
+        isZenMode
+          ? 'translate-y-[calc(100%+24px)] opacity-0 pointer-events-none'
+          : isCollapsed
+          ? 'translate-y-[calc(100%-32px)]'
+          : 'translate-y-0'
       }`}
     >
       {/* Collapse / Expand Tab Handle */}
@@ -213,13 +231,13 @@ export const ControlDock: React.FC<ControlDockProps> = ({
       </div>
 
       {/* Main Bottom Dock Container */}
-      <div className="bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl p-3 text-slate-200">
+      <div className="bg-slate-900/95 border border-slate-700/80 rounded-2xl shadow-2xl p-2.5 text-slate-200">
         {/* Top bar with quick sub-tabs */}
-        <div className="flex items-center justify-between border-b border-slate-800 pb-2 mb-3">
-          <div className="flex items-center space-x-2">
+        <div className="flex items-center justify-between border-b border-slate-800 pb-1.5 mb-2">
+          <div className="flex items-center space-x-1.5">
             <button
               onClick={() => setActivePanel('drive')}
-              className={`flex items-center space-x-1 px-3 py-1 rounded-lg text-xs font-semibold transition ${
+              className={`flex items-center space-x-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition ${
                 activePanel === 'drive'
                   ? 'bg-emerald-600 text-slate-950 font-bold'
                   : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
@@ -230,7 +248,7 @@ export const ControlDock: React.FC<ControlDockProps> = ({
             </button>
             <button
               onClick={() => setActivePanel('camera')}
-              className={`flex items-center space-x-1 px-3 py-1 rounded-lg text-xs font-semibold transition ${
+              className={`flex items-center space-x-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition ${
                 activePanel === 'camera'
                   ? 'bg-emerald-600 text-slate-950 font-bold'
                   : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
@@ -241,7 +259,7 @@ export const ControlDock: React.FC<ControlDockProps> = ({
             </button>
             <button
               onClick={() => setActivePanel('explode')}
-              className={`flex items-center space-x-1 px-3 py-1 rounded-lg text-xs font-semibold transition ${
+              className={`flex items-center space-x-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition ${
                 activePanel === 'explode'
                   ? 'bg-emerald-600 text-slate-950 font-bold'
                   : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
@@ -252,8 +270,8 @@ export const ControlDock: React.FC<ControlDockProps> = ({
             </button>
           </div>
 
-          {/* Quick status pill */}
-          <div className="text-[11px] text-slate-400 hidden sm:flex items-center space-x-3">
+          {/* Quick status readout */}
+          <div className="text-[11px] text-slate-400 hidden sm:flex items-center space-x-3 tabular-nums">
             <span>
               Vận tốc: <strong className="text-emerald-400 font-mono font-bold">{telemetry.linearVelocity} m/s</strong>
             </span>
@@ -267,17 +285,40 @@ export const ControlDock: React.FC<ControlDockProps> = ({
         {activePanel === 'drive' && (
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
             {/* Speed & Autonomous Toggles */}
-            <div className="md:col-span-6 space-y-2.5">
+            <div className="md:col-span-7 space-y-2">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold text-slate-300 flex items-center">
                   <Gauge className="w-3.5 h-3.5 text-emerald-400 mr-1.5" /> Tốc Độ Động Cơ:
                 </span>
-                <span className="font-mono text-emerald-400 font-bold">{speedPercent}% (PWM)</span>
+                <div className="flex items-center space-x-1.5">
+                  <div className="flex items-center space-x-1">
+                    {[50, 100, 150, 200].map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => onSpeedChange(preset)}
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border transition ${
+                          speedPercent === preset
+                            ? preset >= 150
+                              ? 'bg-amber-500 text-slate-950 border-amber-400'
+                              : 'bg-emerald-500 text-slate-950 border-emerald-400'
+                            : 'bg-slate-800/80 text-slate-400 border-slate-700 hover:text-white'
+                        }`}
+                      >
+                        {preset === 200 ? '200%⚡' : `${preset}%`}
+                      </button>
+                    ))}
+                  </div>
+                  <span className={`font-mono font-bold ${speedPercent > 120 ? 'text-amber-400' : 'text-emerald-400'}`}>
+                    {speedPercent}%
+                  </span>
+                </div>
               </div>
               <input
                 type="range"
                 min="20"
-                max="100"
+                max="200"
+                step="5"
                 value={speedPercent}
                 onChange={(e) => onSpeedChange(Number(e.target.value))}
                 className="w-full h-2 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-emerald-500"
@@ -287,16 +328,16 @@ export const ControlDock: React.FC<ControlDockProps> = ({
               <div className="grid grid-cols-2 gap-2 pt-1">
                 <button
                   onClick={onToggleAutopilot}
-                  className={`flex items-center justify-center space-x-1.5 px-2.5 py-2 rounded-xl text-xs font-bold border transition shadow-md ${
+                  className={`flex items-center justify-center space-x-1 px-2 py-1.5 rounded-xl text-[11px] font-bold border transition shadow-md whitespace-nowrap ${
                     isAutopilot
                       ? 'bg-emerald-500 text-slate-950 border-emerald-400'
                       : 'bg-slate-800/90 text-slate-300 border-slate-700 hover:bg-slate-700'
                   }`}
                 >
-                  <Wand2 className="w-3.5 h-3.5" />
-                  <span>Tránh Cản LiDAR</span>
+                  <Wand2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>Tránh Cản</span>
                   <span
-                    className={`ml-1 text-[9px] px-1 py-0.2 rounded font-mono ${
+                    className={`text-[9px] px-1 py-0.2 rounded font-mono ${
                       isAutopilot ? 'bg-slate-950 text-emerald-400' : 'bg-slate-900 text-slate-400'
                     }`}
                   >
@@ -306,16 +347,16 @@ export const ControlDock: React.FC<ControlDockProps> = ({
 
                 <button
                   onClick={onToggleLineFollower}
-                  className={`flex items-center justify-center space-x-1.5 px-2.5 py-2 rounded-xl text-xs font-bold border transition shadow-md ${
+                  className={`flex items-center justify-center space-x-1 px-2 py-1.5 rounded-xl text-[11px] font-bold border transition shadow-md whitespace-nowrap ${
                     isLineFollower
                       ? 'bg-cyan-500 text-slate-950 border-cyan-400'
                       : 'bg-slate-800/90 text-slate-300 border-slate-700 hover:bg-slate-700'
                   }`}
                 >
-                  <Route className="w-3.5 h-3.5" />
-                  <span>Bám Vạch Tự Động</span>
+                  <Route className="w-3.5 h-3.5 shrink-0" />
+                  <span>Bám Vạch</span>
                   <span
-                    className={`ml-1 text-[9px] px-1 py-0.2 rounded font-mono ${
+                    className={`text-[9px] px-1 py-0.2 rounded font-mono ${
                       isLineFollower ? 'bg-slate-950 text-cyan-400' : 'bg-slate-900 text-slate-400'
                     }`}
                   >
@@ -429,17 +470,15 @@ export const ControlDock: React.FC<ControlDockProps> = ({
               {/* Keyboard hint */}
               {!isAutopilot && !isLineFollower && (
                 <p className="text-[10px] text-slate-400 hidden sm:block leading-relaxed">
-                  Bàn phím: <kbd className="px-1 py-0.5 bg-slate-800 rounded border border-slate-700 text-slate-200">W</kbd> tiến,{' '}
-                  <kbd className="px-1 py-0.5 bg-slate-800 rounded border border-slate-700 text-slate-200">S</kbd> lùi,{' '}
-                  <kbd className="px-1 py-0.5 bg-slate-800 rounded border border-slate-700 text-slate-200">A</kbd> rẽ trái,{' '}
-                  <kbd className="px-1 py-0.5 bg-slate-800 rounded border border-slate-700 text-slate-200">D</kbd> rẽ phải.{' '}
-                  <span className="text-emerald-400 font-medium">Bấm đồng thời W+A / W+D để ôm cua mượt mà!</span>
+                  Phím: <kbd className="px-1 py-0.5 bg-slate-800 rounded border border-slate-700 text-slate-200">WASD</kbd> lái,{' '}
+                  <kbd className="px-1 py-0.5 bg-slate-800 rounded border border-slate-700 text-amber-300">Shift</kbd> bật Turbo 200%.{' '}
+                  <span className="text-emerald-400 font-medium">Bấm W+A / W+D để ôm cua mượt mà!</span>
                 </p>
               )}
             </div>
 
             {/* D-Pad Buttons */}
-            <div className="md:col-span-6 flex justify-center">
+            <div className="md:col-span-5 flex justify-center">
               <div className="grid grid-cols-3 gap-1.5 w-48">
                 <div></div>
                 <button
@@ -464,7 +503,7 @@ export const ControlDock: React.FC<ControlDockProps> = ({
                     onDriveInputs?.({ forward: false, backward: false, left: false, right: false });
                   }}
                   title="Tiến Về Phía Trước (Phím W / Mũi Tên Lên)"
-                  className="h-11 bg-slate-800 hover:bg-emerald-600 active:bg-emerald-700 text-slate-200 rounded-xl flex items-center justify-center border border-slate-700 shadow-md transition"
+                  className="h-9 bg-slate-800 hover:bg-emerald-600 active:bg-emerald-700 text-slate-200 rounded-xl flex items-center justify-center border border-slate-700 shadow-md transition"
                 >
                   <ChevronUp className="w-5 h-5 font-bold" />
                 </button>
@@ -492,7 +531,7 @@ export const ControlDock: React.FC<ControlDockProps> = ({
                     onDriveInputs?.({ forward: false, backward: false, left: false, right: false });
                   }}
                   title="Xoay Bên Trái (Phím A / Mũi Tên Trái)"
-                  className="h-11 bg-slate-800 hover:bg-emerald-600 active:bg-emerald-700 text-slate-200 rounded-xl flex items-center justify-center border border-slate-700 shadow-md transition"
+                  className="h-9 bg-slate-800 hover:bg-emerald-600 active:bg-emerald-700 text-slate-200 rounded-xl flex items-center justify-center border border-slate-700 shadow-md transition"
                 >
                   <ChevronLeft className="w-5 h-5 font-bold" />
                 </button>
@@ -503,7 +542,7 @@ export const ControlDock: React.FC<ControlDockProps> = ({
                     onDriveInputs?.({ forward: false, backward: false, left: false, right: false });
                   }}
                   title="Dừng Khẩn Cấp (Phím Cách / Esc)"
-                  className="h-11 bg-red-950/80 hover:bg-red-800 text-red-300 hover:text-white rounded-xl flex items-center justify-center text-xs font-bold border border-red-800/80 shadow-md transition"
+                  className="h-9 bg-red-950/80 hover:bg-red-800 text-red-300 hover:text-white rounded-xl flex items-center justify-center text-xs font-bold border border-red-800/80 shadow-md transition"
                 >
                   <Square className="w-4 h-4 fill-current mr-0.5" /> DỪNG
                 </button>
@@ -530,7 +569,7 @@ export const ControlDock: React.FC<ControlDockProps> = ({
                     onDriveInputs?.({ forward: false, backward: false, left: false, right: false });
                   }}
                   title="Xoay Bên Phải (Phím D / Mũi Tên Phải)"
-                  className="h-11 bg-slate-800 hover:bg-emerald-600 active:bg-emerald-700 text-slate-200 rounded-xl flex items-center justify-center border border-slate-700 shadow-md transition"
+                  className="h-9 bg-slate-800 hover:bg-emerald-600 active:bg-emerald-700 text-slate-200 rounded-xl flex items-center justify-center border border-slate-700 shadow-md transition"
                 >
                   <ChevronRight className="w-5 h-5 font-bold" />
                 </button>
@@ -558,7 +597,7 @@ export const ControlDock: React.FC<ControlDockProps> = ({
                     onDriveInputs?.({ forward: false, backward: false, left: false, right: false });
                   }}
                   title="Lùi Về Sau (Phím S / Mũi Tên Xuống)"
-                  className="h-11 bg-slate-800 hover:bg-emerald-600 active:bg-emerald-700 text-slate-200 rounded-xl flex items-center justify-center border border-slate-700 shadow-md transition"
+                  className="h-9 bg-slate-800 hover:bg-emerald-600 active:bg-emerald-700 text-slate-200 rounded-xl flex items-center justify-center border border-slate-700 shadow-md transition"
                 >
                   <ChevronDown className="w-5 h-5 font-bold" />
                 </button>

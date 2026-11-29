@@ -3,7 +3,39 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+export type SimulationMapId =
+  | 'original'
+  | 'moon'
+  | 'ocean'
+  | 'meadow'
+  | 'racetrack'
+  | 'christmas_forest';
+
+export interface SimulationMapInfo {
+  id: SimulationMapId;
+  shortName: string;
+  nameVi: string;
+  tag: string;
+  subtitle: string;
+  gravityLabel: string;
+  accentColor: string;
+}
+
 export type LineTrackId = 'auto' | 'roundabout' | 'race_track' | 'warehouse_agv';
+
+export type WeatherType = 'clear' | 'rain' | 'wind_dust' | 'dense_fog' | 'snow' | 'cyclone';
+
+export type TimeScaleOption = 0.5 | 1 | 2 | 4;
+
+export type DisplayQuality = 'performance' | 'balanced' | 'ultra';
+
+export interface DynamicActorRadarBlip {
+  id: string;
+  label: string;
+  x: number;
+  z: number;
+  color: string;
+}
 
 export type AutoStatusCode =
   | 'MANUAL'
@@ -31,6 +63,21 @@ export interface TelemetryData {
   currentMode: 'manual' | 'obstacle_avoidance' | 'line_follower';
   posX: number; // Arena X position in meters
   posZ: number; // Arena Z position in meters
+  mapId?: SimulationMapId;
+  elevationY?: number; // 3D surface elevation (meters)
+  pitchDeg?: number; // Forward terrain slope pitch (degrees)
+  rollDeg?: number; // Lateral terrain roll tilt (degrees)
+  surfaceGrip?: number; // 0 - 100% effective surface traction
+  gForce?: number; // Combined 3D inertial G-force
+  tireSlipPercent?: number; // 0 - 100% wheel traction slip
+  airTempC?: number; // Ambient world temperature (Celsius)
+  weather?: WeatherType;
+  terrainSurfaceType?: string;
+  terrainLabelVi?: string;
+  driftPhysicsEnabled?: boolean;
+  isDrifting?: boolean;
+  driftAngleDeg?: number;
+  dynamicActors?: DynamicActorRadarBlip[];
   autoStatus?: AutoStatusCode;
   targetGapDeg?: number;
   lineError?: number; // -1 (left) to +1 (right)
@@ -39,7 +86,7 @@ export interface TelemetryData {
   activeTrackId?: Exclude<LineTrackId, 'auto'>;
 }
 
-export type EnvironmentTheme = 'cyber_lab' | 'daylight_city' | 'night_drive';
+export type EnvironmentTheme = 'cyber_lab' | 'daylight_city' | 'golden_sunset' | 'night_drive';
 
 export type MapZoneId = 'dock' | 'city' | 'track' | 'warehouse' | 'maze';
 
@@ -76,7 +123,7 @@ export interface LidarScanPoint {
   distance: number;
 }
 
-export type ActiveTab = 'sim' | 'model3d' | 'anatomy' | 'sensors' | 'cmu';
+export type ActiveTab = 'sim' | 'code' | 'model3d' | 'anatomy' | 'sensors' | 'cmu';
 
 export type RenderShaderStyle = 'pbr' | 'wireframe' | 'xray' | 'clay' | 'thermal';
 
@@ -153,5 +200,58 @@ export interface ComponentHotspot {
   screenY: number;
   visible: boolean;
   distance: number;
+}
+
+export interface GhostFrame {
+  t: number; // seconds elapsed since recording start
+  x: number;
+  y: number;
+  z: number;
+  heading: number; // radians
+  pitch: number; // radians
+  roll: number; // radians
+  speed: number; // linear velocity m/s
+  leftWheelAngle: number; // cumulative radians
+  rightWheelAngle: number; // cumulative radians
+}
+
+export interface GhostRecording {
+  id: string;
+  name: string;
+  mapId: SimulationMapId;
+  weather: WeatherType;
+  createdAt: number;
+  durationSec: number;
+  distanceMeters: number;
+  maxSpeedMs: number;
+  frames: GhostFrame[];
+}
+
+export type GhostPlaybackStatus = 'idle' | 'recording' | 'ready' | 'playing' | 'paused';
+
+export interface GhostReplaySnapshot {
+  status: GhostPlaybackStatus;
+  isRecording: boolean;
+  activeRecordingId: string | null;
+  activeRecordingName: string | null;
+  activeRecordingMapId: SimulationMapId | null;
+  recordingDurationSec: number;
+  recordingDistanceMeters: number;
+  recordingFrameCount: number;
+  recentBufferFrames: number;
+  playbackTimeSec: number;
+  playbackDurationSec: number;
+  playbackSpeed: 0.5 | 1 | 2;
+  loopEnabled: boolean;
+  showNeonTrail: boolean;
+  ghostPose: {
+    x: number;
+    y: number;
+    z: number;
+    headingDeg: number;
+    speedMs: number;
+  } | null;
+  activeTrailPreview: Array<{ x: number; z: number }>;
+  savedRecordings: GhostRecording[];
 }
 

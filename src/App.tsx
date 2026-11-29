@@ -15,11 +15,19 @@ import { DocsModal } from './components/ui/DocsModal';
 import { CameraOverlayHUD } from './components/ui/CameraOverlayHUD';
 import { Model3DStudio } from './components/ui/Model3DStudio';
 import { MapRadarHUD } from './components/ui/MapRadarHUD';
+import { Sim5DPanel } from './components/ui/Sim5DPanel';
+import { Weather5DPanel } from './components/ui/Weather5DPanel';
+import { GhostReplayPanel } from './components/ui/GhostReplayPanel';
+import { RobotCodeStudio } from './components/ui/RobotCodeStudio';
+import { Globe2, Orbit, Waves, Trees, Flag, TreePine } from 'lucide-react';
+import { SIMULATION_MAPS, compute5DGraphicsVisuals } from './utils/robotics';
 import { soundEngine } from './utils/audio';
+import type { RobotLiveSensorSnapshot } from './utils/robotCodeRunner';
 import {
   CameraViewMode,
   ComponentHotspot,
   ComponentViewMode,
+  DisplayQuality,
   DriveDirection,
   DriveInputs,
   EnvironmentTheme,
@@ -28,8 +36,21 @@ import {
   MapZoneId,
   ModelVariant,
   RenderShaderStyle,
+  SimulationMapId,
   TelemetryData,
+  TimeScaleOption,
+  WeatherType,
+  GhostReplaySnapshot,
 } from './types/jetbot';
+
+const HEADER_MAP_ICONS: Record<SimulationMapId, React.ComponentType<{ className?: string }>> = {
+  original: Globe2,
+  moon: Orbit,
+  ocean: Waves,
+  meadow: Trees,
+  racetrack: Flag,
+  christmas_forest: TreePine,
+};
 
 
 const initialTelemetry: TelemetryData = {
@@ -68,7 +89,7 @@ export default function App() {
   const [closestDist, setClosestDist] = useState<number>(3.8);
 
   // Controls State
-  const [speedPercent, setSpeedPercent] = useState<number>(60);
+  const [speedPercent, setSpeedPercent] = useState<number>(80);
   const [isAutopilot, setIsAutopilot] = useState<boolean>(false);
   const [isLineFollower, setIsLineFollower] = useState<boolean>(false);
   const [lineTrack, setLineTrack] = useState<LineTrackId>('auto');
@@ -81,10 +102,39 @@ export default function App() {
   const [areHotspotsVisible, setAreHotspotsVisible] = useState<boolean>(true);
   const [hoveredComponent, setHoveredComponent] = useState<{ id: string; nameVi: string; clientX: number; clientY: number } | null>(null);
 
-  // Proving Ground & Realism Controls State
+  // Proving Ground, 4-Map & 5D Realism Controls State
+  const [currentMap, setCurrentMap] = useState<SimulationMapId>('original');
   const [headlightsOn, setHeadlightsOn] = useState<boolean>(true);
   const [laserBeamOn, setLaserBeamOn] = useState<boolean>(true);
   const [currentTheme, setCurrentTheme] = useState<EnvironmentTheme>('cyber_lab');
+  const [weather, setWeather] = useState<WeatherType>('clear');
+  const [timeScale, setTimeScale] = useState<TimeScaleOption>(1);
+  const [dynamicTraffic, setDynamicTraffic] = useState<boolean>(true);
+  const [hapticFeedback, setHapticFeedback] = useState<boolean>(true);
+  const [thermalHud, setThermalHud] = useState<boolean>(false);
+  const [graphics5d, setGraphics5d] = useState<boolean>(true);
+  const [driftPhysics, setDriftPhysics] = useState<boolean>(false);
+  const [isZenMode, setIsZenMode] = useState<boolean>(false);
+  const [displayQuality, setDisplayQuality] = useState<DisplayQuality>('balanced');
+  const [ghostState, setGhostState] = useState<GhostReplaySnapshot>({
+    status: 'idle',
+    isRecording: false,
+    activeRecordingId: null,
+    activeRecordingName: null,
+    activeRecordingMapId: null,
+    recordingDurationSec: 0,
+    recordingDistanceMeters: 0,
+    recordingFrameCount: 0,
+    recentBufferFrames: 0,
+    playbackTimeSec: 0,
+    playbackDurationSec: 0,
+    playbackSpeed: 1,
+    loopEnabled: true,
+    showNeonTrail: true,
+    ghostPose: null,
+    activeTrailPreview: [],
+    savedRecordings: [],
+  });
 
   // Persistent 3D Model Studio State (preserved across tab switches)
   const [studioStyle, setStudioStyle] = useState<RenderShaderStyle>('pbr');
@@ -135,6 +185,9 @@ export default function App() {
       },
       onHotspotsUpdate: (pts) => {
         setHotspots(pts);
+      },
+      onGhostUpdate: (snap) => {
+        setGhostState(snap);
       },
     });
 
@@ -323,9 +376,180 @@ export default function App() {
     if (next !== undefined) setHeadlightsOn(next);
   }, []);
 
+  const handleSelectMap = useCallback((mapId: SimulationMapId) => {
+    setCurrentMap(mapId);
+    managerRef.current?.setMap(mapId);
+    const activeTheme = managerRef.current?.getEnvironmentTheme();
+    if (activeTheme) {
+      setCurrentTheme(activeTheme);
+    }
+    setIsAutopilot(false);
+    setIsLineFollower(false);
+    managerRef.current?.setAutopilot(false);
+    managerRef.current?.setLineFollower(false);
+  }, []);
+
   const handleToggleLaserBeam = useCallback(() => {
     const next = managerRef.current?.toggleLaserBeam();
     if (next !== undefined) setLaserBeamOn(next);
+  }, []);
+
+  const handleSelectWeather = useCallback((w: WeatherType) => {
+    setWeather(w);
+    managerRef.current?.setWeather(w);
+  }, []);
+
+  const handleSelectTimeScale = useCallback((scale: TimeScaleOption) => {
+    setTimeScale(scale);
+    managerRef.current?.setTimeScale(scale);
+  }, []);
+
+  const handleToggleDynamicTraffic = useCallback(() => {
+    setDynamicTraffic((prev) => {
+      const next = !prev;
+      managerRef.current?.setDynamicTraffic(next);
+      return next;
+    });
+  }, []);
+
+  const handleToggleHapticFeedback = useCallback(() => {
+    setHapticFeedback((prev) => {
+      const next = !prev;
+      managerRef.current?.setHapticFeedback(next);
+      return next;
+    });
+  }, []);
+
+  const handleToggleThermalHud = useCallback(() => {
+    setThermalHud((prev) => {
+      soundEngine.playClick();
+      return !prev;
+    });
+  }, []);
+
+  const handleToggleGraphics5D = useCallback(() => {
+    setGraphics5d((prev) => {
+      const next = !prev;
+      managerRef.current?.setGraphics5DEnabled(next);
+      return next;
+    });
+  }, []);
+
+  const handleToggleDriftPhysics = useCallback(() => {
+    setDriftPhysics((prev) => {
+      const next = !prev;
+      managerRef.current?.setDriftPhysicsEnabled(next);
+      return next;
+    });
+  }, []);
+
+  const handleToggleZenMode = useCallback(() => {
+    setIsZenMode((prev) => {
+      soundEngine.playClick();
+      return !prev;
+    });
+  }, []);
+
+  const handleChangeDisplayQuality = useCallback((quality: DisplayQuality) => {
+    setDisplayQuality(quality);
+    managerRef.current?.setDisplayQuality(quality);
+  }, []);
+
+  const handleSetScriptMotors = useCallback((leftNorm: number, rightNorm: number) => {
+    setIsAutopilot(false);
+    setIsLineFollower(false);
+    managerRef.current?.setScriptMotorCommand(leftNorm, rightNorm);
+  }, []);
+
+  const handleClearScriptMotors = useCallback(() => {
+    managerRef.current?.clearScriptMotorCommand();
+  }, []);
+
+  const handleSetHeadlightsScript = useCallback((on: boolean) => {
+    setHeadlightsOn(on);
+    managerRef.current?.setHeadlights(on);
+  }, []);
+
+  // Ghost Replay 5D Handlers
+  const handleStartGhostRecording = useCallback(() => {
+    managerRef.current?.startGhostRecording();
+  }, []);
+
+  const handleStopAndSaveGhostRecording = useCallback(() => {
+    managerRef.current?.stopAndSaveGhostRecording();
+  }, []);
+
+  const handleCancelGhostRecording = useCallback(() => {
+    managerRef.current?.cancelGhostRecording();
+  }, []);
+
+  const handleSaveRecentTrail = useCallback(() => {
+    managerRef.current?.saveRecentTrailAsGhost();
+  }, []);
+
+  const handleSelectGhostRecording = useCallback((id: string) => {
+    managerRef.current?.selectGhostRecording(id);
+    const activeMap = managerRef.current?.getMap();
+    const activeTheme = managerRef.current?.getEnvironmentTheme();
+    if (activeMap) setCurrentMap(activeMap);
+    if (activeTheme) setCurrentTheme(activeTheme);
+  }, []);
+
+  const handleDeleteGhostRecording = useCallback((id: string) => {
+    managerRef.current?.deleteGhostRecording(id);
+  }, []);
+
+  const handlePlayGhost = useCallback(() => {
+    managerRef.current?.playGhostReplay();
+    const activeMap = managerRef.current?.getMap();
+    const activeTheme = managerRef.current?.getEnvironmentTheme();
+    if (activeMap) setCurrentMap(activeMap);
+    if (activeTheme) setCurrentTheme(activeTheme);
+  }, []);
+
+  const handlePauseGhost = useCallback(() => {
+    managerRef.current?.pauseGhostReplay();
+  }, []);
+
+  const handleRestartGhost = useCallback(() => {
+    managerRef.current?.restartGhostReplay();
+    const activeMap = managerRef.current?.getMap();
+    const activeTheme = managerRef.current?.getEnvironmentTheme();
+    if (activeMap) setCurrentMap(activeMap);
+    if (activeTheme) setCurrentTheme(activeTheme);
+  }, []);
+
+  const handleSeekGhost = useCallback((progress01: number) => {
+    managerRef.current?.seekGhostReplay(progress01);
+  }, []);
+
+  const handleSetGhostSpeed = useCallback((speed: 0.5 | 1 | 2) => {
+    managerRef.current?.setGhostPlaybackSpeed(speed);
+  }, []);
+
+  const handleToggleGhostLoop = useCallback(() => {
+    managerRef.current?.setGhostLoop(!ghostState.loopEnabled);
+  }, [ghostState.loopEnabled]);
+
+  const handleToggleGhostTrailVisible = useCallback(() => {
+    managerRef.current?.setGhostTrailVisible(!ghostState.showNeonTrail);
+  }, [ghostState.showNeonTrail]);
+
+  const handleGetLiveSensors = useCallback((): RobotLiveSensorSnapshot => {
+    return (
+      managerRef.current?.getLiveSensorSnapshot() ?? {
+        minFront: 14,
+        minLeft: 14,
+        minRight: 14,
+        lineError: 0,
+        lineDetected: false,
+        posX: 0,
+        posZ: 0,
+        headingDeg: 0,
+        elevationY: 0,
+        activeTrackId: 'roundabout',
+      }
+    );
   }, []);
 
   const handleTabSelect = (tab: ActiveTab) => {
@@ -333,6 +557,10 @@ export default function App() {
     managerRef.current?.setHotspotsEnabled(tab === 'anatomy');
     managerRef.current?.setInspectionOrbitRange(tab === 'model3d' || tab === 'anatomy');
     managerRef.current?.setDimensionsVisible(tab === 'model3d' ? studioShowDimensions : false);
+
+    if (tab !== 'code') {
+      managerRef.current?.clearScriptMotorCommand();
+    }
 
     if (tab === 'cmu') {
       setIsDocsOpen(true);
@@ -355,6 +583,15 @@ export default function App() {
       managerRef.current?.focusOnComponent(null, 'none');
       managerRef.current?.setHighlightedPart(studioSelectedPartId);
       managerRef.current?.setPresetView('isometric');
+    } else if (tab === 'code') {
+      handleDriveStop();
+      setIsAutopilot(false);
+      setIsLineFollower(false);
+      setStudioAutoRotate(false);
+      managerRef.current?.resetTurntableHeading();
+      managerRef.current?.setHighlightedPart(null);
+      handleExplodeChange(0);
+      managerRef.current?.focusOnComponent(null, 'none');
     } else if (tab === 'sim') {
       setStudioAutoRotate(false);
       managerRef.current?.resetTurntableHeading();
@@ -399,13 +636,35 @@ export default function App() {
         onOpenAnatomy={() => handleOpenAnatomy()}
       />
 
-      {/* 2. MODE NAVIGATION TABS */}
-      <div className="px-4 py-1.5 bg-slate-900/60 border-b border-slate-800/80 flex items-center justify-between shrink-0 z-10">
+      {/* 2. MODE NAVIGATION TABS & 6-MAP WORLD SELECTOR */}
+      <div className="px-3 sm:px-4 py-1 bg-slate-900/60 border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-2 shrink-0 z-10">
         <ModeTabs activeTab={activeTab} onSelectTab={handleTabSelect} />
 
-        <div className="hidden md:flex items-center space-x-2 text-[11px] font-mono text-slate-400">
-          <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-          <span>NVIDIA Jetson Nano Developer Kit &bull; RPLIDAR A1</span>
+        {/* Dedicated 6-Map Selector Bar */}
+        <div className="flex items-center space-x-1 bg-slate-950/80 border border-slate-800 rounded-xl p-0.5 overflow-x-auto max-w-full">
+          <span className="hidden 2xl:inline text-[10px] font-mono uppercase tracking-wider text-slate-400 px-1.5">
+            Chọn Map:
+          </span>
+          {SIMULATION_MAPS.map((m) => {
+            const Icon = HEADER_MAP_ICONS[m.id];
+            const active = currentMap === m.id;
+            return (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => handleSelectMap(m.id)}
+                title={`${m.nameVi} — ${m.subtitle}`}
+                className={`flex items-center space-x-1 px-1.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap shrink-0 transition ${
+                  active
+                    ? 'bg-emerald-500 text-slate-950 font-bold shadow-sm'
+                    : 'text-slate-300 hover:text-white hover:bg-slate-800/80'
+                }`}
+              >
+                <Icon className={`w-3.5 h-3.5 ${active ? 'text-slate-950' : 'text-slate-400'}`} />
+                <span>{m.shortName}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -414,29 +673,183 @@ export default function App() {
         {/* Full-bleed Three.js WebGL Mount Canvas */}
         <div ref={mountRef} className="absolute inset-0 w-full h-full bg-slate-950" />
 
-        {/* Dynamic Multi-Perspective Camera HUD & Floating Switcher (Simulation tab) */}
-        {activeTab === 'sim' && (
+        {/* Subtle 5D Peripheral Speed, Traction & Weather Lens Vignette (zero center occlusion, zero backdrop-blur) */}
+        {activeTab === 'sim' && graphics5d && (() => {
+          const lens = compute5DGraphicsVisuals({
+            linearVel: telemetry.linearVelocity,
+            angularVel: telemetry.angularVelocity,
+            gForce: telemetry.gForce ?? 1.0,
+            tireSlipPercent: telemetry.tireSlipPercent ?? 0,
+            weather,
+            mapId: currentMap,
+            cpuTemp: telemetry.cpuTemp,
+            graphics5d,
+          });
+          const slipAlert = (telemetry.tireSlipPercent ?? 0) >= 35;
+          const weatherLensBoost =
+            weather === 'dense_fog' || weather === 'snow' || weather === 'cyclone' ? 0.22 : 0;
+          const edgeAlpha = Math.max(
+            lens.rainLensOpacity,
+            lens.speedVignetteOpacity,
+            weatherLensBoost,
+            slipAlert ? 0.24 : 0
+          );
+          if (edgeAlpha <= 0.01) return null;
+          const tintRgb =
+            weather === 'cyclone'
+              ? '251, 191, 36'
+              : weather === 'snow'
+              ? '186, 230, 253'
+              : weather === 'dense_fog'
+              ? '203, 213, 225'
+              : slipAlert
+              ? '245, 158, 11'
+              : weather === 'rain'
+              ? '56, 189, 248'
+              : '16, 185, 129';
+          return (
+            <div
+              className="absolute inset-0 pointer-events-none z-10 transition-opacity duration-300"
+              style={{
+                background: `radial-gradient(circle at center, rgba(${tintRgb}, 0) 62%, rgba(${tintRgb}, ${(edgeAlpha * 0.42).toFixed(3)}) 100%)`,
+              }}
+            />
+          );
+        })()}
+
+        {/* Dynamic Multi-Perspective Camera HUD & Floating Switcher (Simulation & Code tabs) */}
+        {(activeTab === 'sim' || activeTab === 'code') && (
           <CameraOverlayHUD
             cameraMode={cameraMode}
             onCameraChange={handleCameraChange}
             telemetry={telemetry}
             onResetCamera={handleResetPos}
+            isCodeMode={activeTab === 'code'}
+            isZenMode={isZenMode}
+            onToggleZenMode={handleToggleZenMode}
+            displayQuality={displayQuality}
+            onChangeDisplayQuality={handleChangeDisplayQuality}
           />
         )}
 
-        {/* Real-time 60m Proving Ground Map, Teleporter & Lighting HUD */}
-        {activeTab === 'sim' && (
-          <MapRadarHUD
+        {/* Interactive Python & Visual Block Coding Studio (Code tab) */}
+        {activeTab === 'code' && (
+          <RobotCodeStudio
             telemetry={telemetry}
-            lidarPoints={lidarPoints}
-            currentTheme={currentTheme}
-            headlightsOn={headlightsOn}
-            laserBeamOn={laserBeamOn}
-            onSelectZone={handleSelectZone}
-            onSelectTheme={handleSelectTheme}
-            onToggleHeadlights={handleToggleHeadlights}
-            onToggleLaserBeam={handleToggleLaserBeam}
+            onSetScriptMotors={handleSetScriptMotors}
+            onClearScriptMotors={handleClearScriptMotors}
+            onSetHeadlights={handleSetHeadlightsScript}
+            onGetLiveSensors={handleGetLiveSensors}
+            onResetRobot={handleResetPos}
           />
+        )}
+
+        {/* 5D Neural Vision / Telemetry Frame + Artificial Horizon Overlay */}
+        {activeTab === 'sim' && thermalHud && (
+          <div className="absolute inset-0 pointer-events-none z-10 border-2 border-cyan-400/50">
+            <div className="absolute inset-3 border border-cyan-500/20 rounded-2xl" />
+            {/* Center 5D Artificial Horizon Pitch & Roll Ladder */}
+            <svg
+              viewBox="0 0 220 140"
+              className="w-52 h-36 absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 opacity-75"
+            >
+              <g
+                transform={`translate(110 70) rotate(${-(telemetry.rollDeg ?? 0)}) translate(0 ${Math.max(
+                  -24,
+                  Math.min(24, (telemetry.pitchDeg ?? 0) * 1.6)
+                )})`}
+              >
+                <line x1="-58" y1="0" x2="-18" y2="0" stroke="#22d3ee" strokeWidth="1.5" />
+                <line x1="18" y1="0" x2="58" y2="0" stroke="#22d3ee" strokeWidth="1.5" />
+                <line x1="-26" y1="-16" x2="-10" y2="-16" stroke="#22d3ee" strokeWidth="1" strokeOpacity="0.6" />
+                <line x1="10" y1="-16" x2="26" y2="-16" stroke="#22d3ee" strokeWidth="1" strokeOpacity="0.6" />
+                <line x1="-26" y1="16" x2="-10" y2="16" stroke="#22d3ee" strokeWidth="1" strokeOpacity="0.6" />
+                <line x1="10" y1="16" x2="26" y2="16" stroke="#22d3ee" strokeWidth="1" strokeOpacity="0.6" />
+              </g>
+              <circle cx="110" cy="70" r="3" fill="none" stroke="#34d399" strokeWidth="1.4" />
+            </svg>
+
+            <div className="absolute bottom-4 right-4 px-2.5 py-1.5 rounded-lg bg-slate-950/90 border border-cyan-500/50 text-[10px] font-mono text-cyan-300 flex items-center space-x-2">
+              <span>AI 5D</span>
+              <span className="text-slate-600">|</span>
+              <span>{(telemetry.gForce ?? 1.0).toFixed(2)}G</span>
+              <span className="text-slate-600">|</span>
+              <span className={(telemetry.tireSlipPercent ?? 0) >= 35 ? 'text-amber-300 font-bold' : ''}>
+                TRƯỢT {telemetry.tireSlipPercent ?? 0}%
+              </span>
+              <span className="text-slate-600">|</span>
+              <span>BÁM {telemetry.surfaceGrip ?? 99}%</span>
+              <span className="text-slate-600">|</span>
+              <span>{telemetry.airTempC ?? 26}°C</span>
+            </div>
+          </div>
+        )}
+
+        {/* 5D Physics & Dedicated Weather Control Column (Top-Left) */}
+        {activeTab === 'sim' && !isZenMode && (
+          <div className="absolute top-14 left-3 z-30 pointer-events-none select-none flex flex-col items-start gap-2">
+            <Sim5DPanel
+              timeScale={timeScale}
+              dynamicTraffic={dynamicTraffic}
+              hapticFeedback={hapticFeedback}
+              thermalHud={thermalHud}
+              graphics5d={graphics5d}
+              driftPhysics={driftPhysics}
+              telemetry={telemetry}
+              isZenMode={isZenMode}
+              onSelectTimeScale={handleSelectTimeScale}
+              onToggleDynamicTraffic={handleToggleDynamicTraffic}
+              onToggleHapticFeedback={handleToggleHapticFeedback}
+              onToggleThermalHud={handleToggleThermalHud}
+              onToggleGraphics5D={handleToggleGraphics5D}
+              onToggleDriftPhysics={handleToggleDriftPhysics}
+            />
+            <Weather5DPanel
+              weather={weather}
+              isZenMode={isZenMode}
+              onSelectWeather={handleSelectWeather}
+            />
+          </div>
+        )}
+
+        {/* Right HUD Column: 200m Proving Ground Map Radar + Ghost Replay 5D */}
+        {(activeTab === 'sim' || activeTab === 'code') && !isZenMode && (
+          <div className="absolute top-14 right-3 z-30 pointer-events-none select-none flex flex-col items-end gap-1.5">
+            <MapRadarHUD
+              telemetry={telemetry}
+              lidarPoints={lidarPoints}
+              currentMap={currentMap}
+              currentTheme={currentTheme}
+              headlightsOn={headlightsOn}
+              laserBeamOn={laserBeamOn}
+              isZenMode={isZenMode}
+              ghostTrailPreview={ghostState.showNeonTrail ? ghostState.activeTrailPreview : []}
+              ghostPose={ghostState.ghostPose}
+              onSelectZone={handleSelectZone}
+              onSelectTheme={handleSelectTheme}
+              onToggleHeadlights={handleToggleHeadlights}
+              onToggleLaserBeam={handleToggleLaserBeam}
+            />
+            {activeTab === 'sim' && (
+              <GhostReplayPanel
+                ghostState={ghostState}
+                isZenMode={isZenMode}
+                onStartRecording={handleStartGhostRecording}
+                onStopAndSaveRecording={handleStopAndSaveGhostRecording}
+                onCancelRecording={handleCancelGhostRecording}
+                onSaveRecentTrail={handleSaveRecentTrail}
+                onSelectRecording={handleSelectGhostRecording}
+                onDeleteRecording={handleDeleteGhostRecording}
+                onPlay={handlePlayGhost}
+                onPause={handlePauseGhost}
+                onRestart={handleRestartGhost}
+                onSeek={handleSeekGhost}
+                onSetSpeed={handleSetGhostSpeed}
+                onToggleLoop={handleToggleGhostLoop}
+                onToggleTrailVisible={handleToggleGhostTrailVisible}
+              />
+            )}
+          </div>
         )}
 
         {/* OVERLAY VIEW 1: SENSORS & AI HUB */}
@@ -547,6 +960,8 @@ export default function App() {
             onCameraChange={handleCameraChange}
             explodeProgress={explodeProgress}
             onExplodeChange={handleExplodeChange}
+            isZenMode={isZenMode}
+            onToggleZenMode={handleToggleZenMode}
           />
         )}
       </main>
