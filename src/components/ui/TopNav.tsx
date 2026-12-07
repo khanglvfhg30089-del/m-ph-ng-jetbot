@@ -4,7 +4,7 @@
  */
 
 import React from 'react';
-import { Bot, Wifi, Battery, Volume2, VolumeX, BookOpen, RotateCcw, Layers } from 'lucide-react';
+import { Bot, Wifi, Battery, Volume2, VolumeX, BookOpen, RotateCcw, Layers, GraduationCap } from 'lucide-react';
 import { TelemetryData } from '../../types/jetbot';
 
 interface TopNavProps {
@@ -25,7 +25,7 @@ export const TopNav: React.FC<TopNavProps> = ({
   onOpenAnatomy,
 }) => {
   return (
-    <header className="bg-slate-900/95 border-b border-slate-800 px-3 sm:px-4 py-1.5 flex flex-wrap justify-between items-center z-20 shrink-0">
+    <header className="bg-slate-900/95 border-b border-slate-800 px-3 sm:px-4 py-1.5 flex flex-wrap justify-between items-center gap-2 z-20 shrink-0">
       {/* Brand & Title */}
       <div
         className="flex items-center space-x-2.5"
@@ -38,10 +38,21 @@ export const TopNav: React.FC<TopNavProps> = ({
           <h1 className="font-extrabold text-sm md:text-base tracking-wide bg-gradient-to-r from-emerald-400 via-teal-300 to-cyan-400 bg-clip-text text-transparent whitespace-nowrap">
             JETBOT 5D SIMULATOR
           </h1>
-          <span className="text-[11px] font-mono font-semibold text-cyan-400/90 hidden sm:inline">
+          <span className="text-[11px] font-mono font-semibold text-cyan-400/90 hidden xl:inline">
             · 5D PHYSICS · CMU 10A
           </span>
         </div>
+      </div>
+
+      {/* Personal Author Info Box */}
+      <div
+        aria-label="Thông tin cá nhân"
+        className="flex items-center space-x-2 bg-slate-950/90 border border-emerald-500/40 rounded-lg px-2.5 py-1 shadow-sm"
+      >
+        <GraduationCap className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+        <span className="text-xs font-semibold text-slate-100 whitespace-nowrap">
+          Lê Vĩnh Khang <span className="text-emerald-300 font-bold">lớp 10A</span>
+        </span>
       </div>
 
       {/* Telemetry & Global Actions */}
